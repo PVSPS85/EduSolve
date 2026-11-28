@@ -1,0 +1,36 @@
+# EduSolve Root .gitignore
+
+# Environment variables & secrets
+.env
+.env.*
+!.env.example
+*.env
+*.env.local
+
+# Supabase CLI local state & secrets
+.supabase/
+supabase/.temp/
+supabase/.branches/
+
+# Node & frontend build artifacts
+node_modules/
+dist/
+build/
+.cache/
+.vite/
+*.tsbuildinfo
+
+# Python & AI service
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+
+# OS metadata
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
