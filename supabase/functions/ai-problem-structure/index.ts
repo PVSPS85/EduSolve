@@ -233,12 +233,12 @@ Deno.serve(async (req: Request) => {
     };
 
     // 5. Call internal AI service
-    // CrewAI multi-agent problem scoping may take up to 60-90s
+    // CrewAI multi-agent problem scoping (3 sequential agents + 1 synthesis) takes ~90-100s
     const aiResponse = await callInternalAiService<AiProblemStructureResponse>({
       endpoint: '/internal/v1/problem-structure',
       payload: aiPayload,
       requestId,
-      timeoutMs: 90000,
+      timeoutMs: 130000,
       validateResponse: validateAiProblemStructureResponse,
     });
 

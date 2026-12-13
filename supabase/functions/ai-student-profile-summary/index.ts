@@ -181,7 +181,15 @@ Deno.serve(async (req: Request) => {
       };
     }
 
-    // 3. Fetch student profile and related records
+    // 3. Fetch base profile and student profile with related records
+    const { data: baseProfile, error: baseErr } = await supabase
+      .from('profiles')
+      .select('display_name, bio')
+      .eq('id', body.student_id)
+      .maybeSingle();
+
+    if (baseErr) throw new AppError(500, 'DATABASE_ERROR', baseErr.message, requestId);
+
     const { data: studentProf, error: profErr } = await supabase
       .from('student_profiles')
       .select(`
@@ -196,10 +204,6 @@ Deno.serve(async (req: Request) => {
         country,
         portfolio_url,
         github_url,
-        profiles:user_id (
-          display_name,
-          bio
-        ),
         student_skills (
           skill_name,
           proficiency,
@@ -234,7 +238,6 @@ Deno.serve(async (req: Request) => {
       throw new AppError(404, 'NOT_FOUND', 'Student profile record not found.', requestId);
     }
 
-    const baseProfile = studentProf.profiles as unknown as { display_name?: string; bio?: string } | null;
     const skills = (studentProf.student_skills as unknown as Record<string, unknown>[] | null) ?? [];
     const portfolioItems = (studentProf.student_portfolio_items as unknown as Record<string, unknown>[] | null) ?? [];
     const experiences = (studentProf.student_experiences as unknown as Record<string, unknown>[] | null) ?? [];

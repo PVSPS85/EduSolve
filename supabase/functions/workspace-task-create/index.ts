@@ -9,7 +9,7 @@
 import { handleCorsPreflight } from '../_shared/cors.ts';
 import { createErrorResponse, createSuccessResponse, AppError } from '../_shared/errors.ts';
 import { requireAuth } from '../_shared/auth.ts';
-import { createUserClient } from '../_shared/supabaseClient.ts';
+import { createUserClient, createServiceRoleClient } from '../_shared/supabaseClient.ts';
 import { validateRequestBody, z, CommonSchemas } from '../_shared/validation.ts';
 
 const WorkspaceTaskCreateSchema = z.object({
@@ -68,8 +68,9 @@ Deno.serve(async (req: Request) => {
       }
     }
 
-    // Insert task
-    const { data: task, error: insertErr } = await supabase
+    // Insert task via service-role client after explicit caller authorization above
+    const adminClient = createServiceRoleClient();
+    const { data: task, error: insertErr } = await adminClient
       .from('workspace_tasks')
       .insert({
         workspace_id: body.workspace_id,

@@ -15,7 +15,7 @@
 import { handleCorsPreflight } from '../_shared/cors.ts';
 import { createErrorResponse, createSuccessResponse, AppError } from '../_shared/errors.ts';
 import { requireAuth } from '../_shared/auth.ts';
-import { createUserClient } from '../_shared/supabaseClient.ts';
+import { createUserClient, createServiceRoleClient } from '../_shared/supabaseClient.ts';
 import { validateRequestBody, z, CommonSchemas } from '../_shared/validation.ts';
 
 const MAX_FILE_SIZE_BYTES = 52428800; // 50 MiB
@@ -144,8 +144,9 @@ Deno.serve(async (req: Request) => {
       }
     }
 
-    // 4. Insert metadata record in public.workspace_files
-    const { data: fileRecord, error: insertErr } = await supabase
+    // 4. Insert metadata record in public.workspace_files via service-role client after authorization & storage check
+    const adminClient = createServiceRoleClient();
+    const { data: fileRecord, error: insertErr } = await adminClient
       .from('workspace_files')
       .insert({
         workspace_id: body.workspace_id,
@@ -167,7 +168,7 @@ Deno.serve(async (req: Request) => {
     }
 
     // 5. Append workspace audit activity
-    await supabase.from('workspace_activity').insert({
+    await adminClient.from('workspace_activity').insert({
       workspace_id: body.workspace_id,
       actor_id: caller.id,
       event_type: 'file_uploaded',

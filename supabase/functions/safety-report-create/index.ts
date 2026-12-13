@@ -11,7 +11,7 @@
 import { handleCorsPreflight } from '../_shared/cors.ts';
 import { createErrorResponse, createSuccessResponse, AppError } from '../_shared/errors.ts';
 import { requireAuth } from '../_shared/auth.ts';
-import { createUserClient } from '../_shared/supabaseClient.ts';
+import { createUserClient, createServiceRoleClient } from '../_shared/supabaseClient.ts';
 import { validateRequestBody, z, CommonSchemas } from '../_shared/validation.ts';
 
 const SafetyReportCreateSchema = z.object({
@@ -56,8 +56,9 @@ Deno.serve(async (req: Request) => {
     const body = await validateRequestBody(req, SafetyReportCreateSchema);
     const supabase = createUserClient(req);
 
-    // Insert safety report
-    const { data: report, error: insertErr } = await supabase
+    // Insert safety report via service-role client after caller authentication
+    const adminClient = createServiceRoleClient();
+    const { data: report, error: insertErr } = await adminClient
       .from('safety_reports')
       .insert({
         reporter_id: caller.id,

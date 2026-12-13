@@ -15,7 +15,7 @@
 import { handleCorsPreflight } from '../_shared/cors.ts';
 import { createErrorResponse, createSuccessResponse, AppError } from '../_shared/errors.ts';
 import { requireAuth } from '../_shared/auth.ts';
-import { createUserClient } from '../_shared/supabaseClient.ts';
+import { createUserClient, createServiceRoleClient } from '../_shared/supabaseClient.ts';
 import { validateRequestBody, z, CommonSchemas } from '../_shared/validation.ts';
 
 const ConversationCreateSchema = z.object({
@@ -98,8 +98,9 @@ Deno.serve(async (req: Request) => {
         return createSuccessResponse(req, { conversation: existingConv });
       }
 
-      // Create new direct conversation
-      const { data: newConv, error: convErr } = await supabase
+      // Create new direct conversation via service-role client after explicit authorization
+      const adminClient = createServiceRoleClient();
+      const { data: newConv, error: convErr } = await adminClient
         .from('conversations')
         .insert({
           type: 'direct',
@@ -128,7 +129,7 @@ Deno.serve(async (req: Request) => {
       }
 
       // Add both members
-      await supabase.from('conversation_members').insert([
+      await adminClient.from('conversation_members').insert([
         { conversation_id: newConv.id, user_id: body.student_id, status: 'active' },
         { conversation_id: newConv.id, user_id: project.created_by, status: 'active' },
       ]);
@@ -153,7 +154,8 @@ Deno.serve(async (req: Request) => {
       return createSuccessResponse(req, { conversation: existingGroup });
     }
 
-    const { data: newGroup, error: groupErr } = await supabase
+    const adminClient = createServiceRoleClient();
+    const { data: newGroup, error: groupErr } = await adminClient
       .from('conversations')
       .insert({
         type: 'project_group',
@@ -179,7 +181,7 @@ Deno.serve(async (req: Request) => {
     }
 
     // Add creator as first member
-    await supabase.from('conversation_members').insert({
+    await adminClient.from('conversation_members').insert({
       conversation_id: newGroup.id,
       user_id: caller.id,
       status: 'active',

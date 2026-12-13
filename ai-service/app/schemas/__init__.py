@@ -1,0 +1,76 @@
+"""Pydantic schemas package."""
+
+from app.schemas.chat import (
+    AiChatSummaryRequest,
+    AiChatSummaryResponse,
+    ChatMessage,
+    OtherPartyProfile,
+    ProjectContext,
+    ViewerRole,
+)
+from app.schemas.common import ErrorDetail, ErrorEnvelope, HealthResponse, PingResponse
+from app.agents.crew.problem_scoper.schemas import (
+    AiProblemStructureRequest,
+    AiProblemStructureResponse,
+    RequirementsAnalysis,
+    SocialImpactAnalysis,
+    TechnicalArchitecture,
+)
+from app.schemas.profiles import (
+    AiNgoProfileSummaryRequest,
+    AiNgoProfileSummaryResponse,
+    AiStudentProfileSummaryRequest,
+    AiStudentProfileSummaryResponse,
+    OrganizationProfileData,
+    PastProjectItem,
+    StudentCertificationItem,
+    StudentExperienceItem,
+    StudentPortfolioItem,
+    StudentProfileData,
+    StudentSkillItem,
+    TargetProjectRequirements,
+)
+from app.schemas.recommendations import (
+    AiProjectRecommendationsRequest,
+    AiProjectRecommendationsResponse,
+    ProjectRecommendationItem,
+    RecommendationCandidateProject,
+    RecommendationStudentProfile,
+    RecommendationStudentSkill,
+)
+
+__all__ = [
+    "ErrorDetail",
+    "ErrorEnvelope",
+    "HealthResponse",
+    "PingResponse",
+    "ViewerRole",
+    "ChatMessage",
+    "ProjectContext",
+    "OtherPartyProfile",
+    "AiChatSummaryRequest",
+    "AiChatSummaryResponse",
+    "StudentSkillItem",
+    "StudentPortfolioItem",
+    "StudentExperienceItem",
+    "StudentCertificationItem",
+    "TargetProjectRequirements",
+    "StudentProfileData",
+    "AiStudentProfileSummaryRequest",
+    "AiStudentProfileSummaryResponse",
+    "PastProjectItem",
+    "OrganizationProfileData",
+    "AiNgoProfileSummaryRequest",
+    "AiNgoProfileSummaryResponse",
+    "AiProblemStructureRequest",
+    "AiProblemStructureResponse",
+    "RequirementsAnalysis",
+    "SocialImpactAnalysis",
+    "TechnicalArchitecture",
+    "RecommendationStudentSkill",
+    "RecommendationStudentProfile",
+    "RecommendationCandidateProject",
+    "ProjectRecommendationItem",
+    "AiProjectRecommendationsRequest",
+    "AiProjectRecommendationsResponse",
+]

@@ -13,7 +13,7 @@
 import { handleCorsPreflight } from '../_shared/cors.ts';
 import { createErrorResponse, createSuccessResponse, AppError } from '../_shared/errors.ts';
 import { requireAuth } from '../_shared/auth.ts';
-import { createUserClient } from '../_shared/supabaseClient.ts';
+import { createUserClient, createServiceRoleClient } from '../_shared/supabaseClient.ts';
 import { validateRequestBody, z, CommonSchemas } from '../_shared/validation.ts';
 
 const MessageSendSchema = z.object({
@@ -108,8 +108,9 @@ Deno.serve(async (req: Request) => {
       }
     }
 
-    // 4. Insert message
-    const { data: message, error: insertErr } = await supabase
+    // 4. Insert message via service-role client after explicit membership & block checks
+    const adminClient = createServiceRoleClient();
+    const { data: message, error: insertErr } = await adminClient
       .from('messages')
       .insert({
         conversation_id: body.conversation_id,
@@ -126,13 +127,13 @@ Deno.serve(async (req: Request) => {
 
     // 5. Update last_read_at for sender and conversation updated_at
     const now = new Date().toISOString();
-    await supabase
+    await adminClient
       .from('conversation_members')
       .update({ last_read_at: now })
       .eq('conversation_id', body.conversation_id)
       .eq('user_id', caller.id);
 
-    await supabase
+    await adminClient
       .from('conversations')
       .update({ updated_at: now })
       .eq('id', body.conversation_id);

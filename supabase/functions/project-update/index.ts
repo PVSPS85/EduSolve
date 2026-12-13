@@ -8,7 +8,7 @@
 import { handleCorsPreflight } from '../_shared/cors.ts';
 import { createErrorResponse, createSuccessResponse, AppError } from '../_shared/errors.ts';
 import { requireAuth } from '../_shared/auth.ts';
-import { createUserClient } from '../_shared/supabaseClient.ts';
+import { createUserClient, createServiceRoleClient } from '../_shared/supabaseClient.ts';
 import { validateRequestBody, z, CommonSchemas } from '../_shared/validation.ts';
 
 const ProjectUpdateSchema = z.object({
@@ -86,8 +86,9 @@ Deno.serve(async (req: Request) => {
       throw new AppError(400, 'BAD_REQUEST', 'team_size_max must be greater than or equal to team_size_min.');
     }
 
-    // Perform update
-    const { data: updatedProject, error: updateErr } = await supabase
+    // Perform update via service-role client after explicit caller authorization above
+    const adminClient = createServiceRoleClient();
+    const { data: updatedProject, error: updateErr } = await adminClient
       .from('projects')
       .update(body.changes)
       .eq('id', body.project_id)

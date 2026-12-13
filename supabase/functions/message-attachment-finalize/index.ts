@@ -15,7 +15,7 @@
 import { handleCorsPreflight } from '../_shared/cors.ts';
 import { createErrorResponse, createSuccessResponse, AppError } from '../_shared/errors.ts';
 import { requireAuth } from '../_shared/auth.ts';
-import { createUserClient } from '../_shared/supabaseClient.ts';
+import { createUserClient, createServiceRoleClient } from '../_shared/supabaseClient.ts';
 import { validateRequestBody, z, CommonSchemas } from '../_shared/validation.ts';
 
 const MAX_ATTACHMENT_SIZE_BYTES = 20971520; // 20 MiB
@@ -118,8 +118,9 @@ Deno.serve(async (req: Request) => {
       }
     }
 
-    // 5. Insert attachment metadata
-    const { data: attachment, error: insertErr } = await supabase
+    // 5. Insert attachment metadata via service-role client after ownership & storage verification
+    const adminClient = createServiceRoleClient();
+    const { data: attachment, error: insertErr } = await adminClient
       .from('message_attachments')
       .insert({
         message_id: body.message_id,

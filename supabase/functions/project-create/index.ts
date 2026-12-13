@@ -9,7 +9,7 @@
 import { handleCorsPreflight, getCorsHeaders } from '../_shared/cors.ts';
 import { createErrorResponse, createSuccessResponse, AppError } from '../_shared/errors.ts';
 import { requireAuth } from '../_shared/auth.ts';
-import { createUserClient } from '../_shared/supabaseClient.ts';
+import { createUserClient, createServiceRoleClient } from '../_shared/supabaseClient.ts';
 import { validateRequestBody, z, CommonSchemas } from '../_shared/validation.ts';
 
 const ProjectCreateSchema = z.object({
@@ -64,8 +64,10 @@ Deno.serve(async (req: Request) => {
       throw new AppError(403, 'FORBIDDEN', 'You do not have permission to create projects for this organization.');
     }
 
-    // Insert draft project (RLS will also verify organization access)
-    const { data: project, error: insertErr } = await supabase
+    // Insert draft project via service-role client after explicit caller authorization above
+    // (authenticated role has SELECT-only on public.projects by design)
+    const adminClient = createServiceRoleClient();
+    const { data: project, error: insertErr } = await adminClient
       .from('projects')
       .insert({
         organization_id: body.organization_id,

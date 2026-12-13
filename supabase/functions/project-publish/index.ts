@@ -12,7 +12,7 @@
 import { handleCorsPreflight } from '../_shared/cors.ts';
 import { createErrorResponse, createSuccessResponse, AppError } from '../_shared/errors.ts';
 import { requireAuth } from '../_shared/auth.ts';
-import { createUserClient } from '../_shared/supabaseClient.ts';
+import { createUserClient, createServiceRoleClient } from '../_shared/supabaseClient.ts';
 import { validateRequestBody, z, CommonSchemas } from '../_shared/validation.ts';
 
 const ProjectPublishSchema = z.object({
@@ -100,7 +100,8 @@ Deno.serve(async (req: Request) => {
       throw new AppError(400, 'BAD_REQUEST', 'Cannot publish project without required skills.');
     }
 
-    const { data: publishedProject, error: updateErr } = await supabase
+    const adminClient = createServiceRoleClient();
+    const { data: publishedProject, error: updateErr } = await adminClient
       .from('projects')
       .update({
         status: 'published',

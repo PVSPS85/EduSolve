@@ -7,7 +7,7 @@
 import { handleCorsPreflight } from '../_shared/cors.ts';
 import { createErrorResponse, createSuccessResponse, AppError } from '../_shared/errors.ts';
 import { requireAuth } from '../_shared/auth.ts';
-import { createUserClient } from '../_shared/supabaseClient.ts';
+import { createUserClient, createServiceRoleClient } from '../_shared/supabaseClient.ts';
 import { validateRequestBody, z, CommonSchemas } from '../_shared/validation.ts';
 
 const NotificationMarkReadSchema = z.object({
@@ -31,9 +31,10 @@ Deno.serve(async (req: Request) => {
     const supabase = createUserClient(req);
 
     const now = new Date().toISOString();
+    const adminClient = createServiceRoleClient();
 
     if (body.mark_all) {
-      const { error: updateAllErr } = await supabase
+      const { error: updateAllErr } = await adminClient
         .from('notifications')
         .update({ read_at: now })
         .eq('recipient_id', caller.id)
@@ -44,8 +45,20 @@ Deno.serve(async (req: Request) => {
       return createSuccessResponse(req, { message: 'All unread notifications marked as read.' });
     }
 
-    // Mark single notification
-    const { data: updatedNotif, error: updateErr } = await supabase
+    // Mark single notification (verify ownership via RLS first)
+    const { data: ownedNotif, error: readErr } = await supabase
+      .from('notifications')
+      .select('id')
+      .eq('id', body.notification_id!)
+      .eq('recipient_id', caller.id)
+      .maybeSingle();
+
+    if (readErr) throw new AppError(500, 'DATABASE_ERROR', readErr.message);
+    if (!ownedNotif) {
+      throw new AppError(404, 'NOT_FOUND', 'Notification not found or access denied.');
+    }
+
+    const { data: updatedNotif, error: updateErr } = await adminClient
       .from('notifications')
       .update({ read_at: now })
       .eq('id', body.notification_id!)
