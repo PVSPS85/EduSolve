@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowLeft, ShieldCheck, CheckCircle2, GraduationCap, Building2, Sparkles } from '../icons';
+import { ArrowLeft, ShieldCheck, CheckCircle2, GraduationCap, Building2, Sparkles } from "../ui/icons";
 
 export interface AuthLayoutProps {
   children: React.ReactNode;
@@ -28,7 +28,7 @@ export default function AuthLayout({
       desc: 'Collaborate with verified local non-profits on digital literacy and education initiatives.',
     },
     {
-      title: 'Interdisciplinary student squads',
+      title: 'Interdisciplinary professional squads',
       desc: 'Team up with peers across software, UI/UX, pedagogy, and community organizing.',
     },
     {
@@ -40,7 +40,7 @@ export default function AuthLayout({
   const ngoHighlights = [
     {
       title: 'Vetted student talent & energy',
-      desc: 'Connect with motivated university students ready to build educational toolkits and digital curricula.',
+      desc: 'Connect with motivated professionals ready to build educational toolkits and digital curricula.',
     },
     {
       title: 'Structured, manageable briefs',
@@ -73,11 +73,8 @@ export default function AuthLayout({
 
             <div className="h-4 w-px bg-[#E5E7EB] hidden sm:block" />
 
-            <button
-              onClick={onNavigateHome}
-              className="flex items-center gap-2.5 text-left group cursor-pointer focus:outline-none"
-            >
-              <div className="w-8 h-8 rounded-lg bg-[#14334A] flex items-center justify-center shadow-xs group-hover:bg-[#1E4663] transition-colors">
+            <div className="flex items-center gap-2.5 text-left">
+              <div className="w-8 h-8 rounded-lg bg-[#14334A] flex items-center justify-center shadow-xs">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
                   <circle cx="7" cy="8" r="3.5" fill="#EDD7AE" />
                   <circle cx="17" cy="16" r="3.5" fill="#70A1A8" />
@@ -90,10 +87,10 @@ export default function AuthLayout({
                   EduSolve
                 </span>
                 <span className="text-[9px] font-semibold text-[#64748B] tracking-wider uppercase -mt-0.5">
-                  {isStudent ? 'Student Portal' : 'Community Partner Portal'}
+                  {isStudent ? 'Professional Portal' : 'Community Partner Portal'}
                 </span>
               </div>
-            </button>
+            </div>
           </div>
 
           {/* Role Switcher Pill */}
@@ -130,12 +127,12 @@ export default function AuthLayout({
                   {isStudent ? (
                     <>
                       <GraduationCap size={13} className="text-[#70A1A8]" />
-                      <span>Student Volunteers</span>
+                      <span>Professional Volunteers</span>
                     </>
                   ) : (
                     <>
                       <Building2 size={13} className="text-[#836527]" />
-                      <span>Verified NGO Partner</span>
+                      <span>Verified NPO Partner</span>
                     </>
                   )}
                 </div>
@@ -179,7 +176,7 @@ export default function AuthLayout({
                         ? 'https://images.unsplash.com/photo-1523240795612-9a054b0db644?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3Nzg4Nzd8MHwxfHNlYXJjaHw1fHxjb2xsZWdlJTIwc3R1ZGVudHMlMjBsYXB0b3AlMjBjb2xsYWJvcmF0aW5nJTIwdGVhbXdvcmslMjBsaWJyYXJ5JTIwd29ya3Nob3B8ZW58MXx8fHwxNzkxODk2MjMyfDA&ixlib=rb-4.1.0&q=80&w=1080'
                         : 'https://images.unsplash.com/photo-1557734864-c78b6dfef1b1?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3Nzg4Nzd8MHwxfHNlYXJjaHwxfHxzdHVkZW50cyUyMHZvbHVudGVlcmluZyUyMHRlYWNoaW5nJTIwY29tbXVuaXR5JTIwZWR1Y2F0aW9uJTIwZGlnaXRhbCUyMGxpdGVyYWN5fGVufDF8fHx8MTc5MTg5NjIyOXww&ixlib=rb-4.1.0&q=80&w=1080'
                     }
-                    alt={isStudent ? 'Students collaborating on laptops' : 'Community workshop collaboration'}
+                    alt={isStudent ? 'Professionals collaborating on laptops' : 'Community workshop collaboration'}
                     className="w-full h-44 object-cover object-center"
                     loading="lazy"
                   />
@@ -198,7 +195,7 @@ export default function AuthLayout({
                 <h3 className="text-lg font-bold text-white mb-2 leading-snug">
                   {isStudent
                     ? 'Put classroom theory to work where your community needs it most.'
-                    : 'Transform operational challenges into structured student initiatives.'}
+                    : 'Transform operational challenges into structured professional initiatives.'}
                 </h3>
 
                 <p className="text-xs text-white/70 leading-relaxed mb-6 font-normal">
@@ -232,7 +229,7 @@ export default function AuthLayout({
                 <ShieldCheck size={18} className="text-[#EDD7AE] shrink-0" />
                 <span className="text-[11px] leading-tight">
                   {isStudent
-                    ? 'Student safety protocols & protected university communications.'
+                    ? 'Professional safety protocols & protected communications.'
                     : 'Multi-point documentation review before project workspace access.'}
                 </span>
               </div>

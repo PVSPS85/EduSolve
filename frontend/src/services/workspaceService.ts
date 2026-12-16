@@ -129,6 +129,7 @@ interface DbWorkspaceRow {
   organizations?: {
     id: string;
     display_name: string;
+    logo_path?: string | null;
   } | null;
   project_members?: DbProjectMemberRow[];
   workspace_tasks?: DbWorkspaceTaskRow[];
@@ -136,6 +137,35 @@ interface DbWorkspaceRow {
   workspace_files?: DbWorkspaceFileRow[];
   progress_updates?: DbProgressUpdateRow[];
   workspace_invitations?: DbWorkspaceInvitationRow[];
+  github_repositories?: Array<{
+    id: string;
+    repository_node_id: string;
+    repository_full_name: string;
+    repository_url: string;
+    connection_status: 'connected' | 'disconnected' | 'error';
+    github_events?: Array<{
+      id: string;
+      event_type: string;
+      actor_login: string | null;
+      event_title: string;
+      event_url: string | null;
+      occurred_at: string | null;
+    }>;
+  }> | {
+    id: string;
+    repository_node_id: string;
+    repository_full_name: string;
+    repository_url: string;
+    connection_status: 'connected' | 'disconnected' | 'error';
+    github_events?: Array<{
+      id: string;
+      event_type: string;
+      actor_login: string | null;
+      event_title: string;
+      event_url: string | null;
+      occurred_at: string | null;
+    }>;
+  } | null;
 }
 
 export const ALLOWED_WORKSPACE_MIME_TYPES = [
@@ -184,9 +214,9 @@ function mapMemberRoleLabel(role: DbProjectMemberRow['role']): string {
     case 'ngo_representative':
       return 'Authorized NGO Representative';
     case 'student_lead':
-      return 'Assigned Student Lead';
+      return 'Assigned Developer Lead';
     case 'student_collaborator':
-      return 'Student Collaborator';
+      return 'Developer Collaborator';
   }
 }
 
@@ -198,13 +228,14 @@ function mapWorkspaceRow(row: DbWorkspaceRow): WorkspaceProject {
     const assigned = rawTasks.filter((t) => t.assignee_id === m.user_id);
     const completed = assigned.filter((t) => t.status === 'completed');
     const isNgo = m.role === 'ngo_representative';
+    const orgLogo = row.organizations?.logo_path;
     return {
       id: m.user_id,
-      name: m.profiles?.display_name ?? (isNgo ? 'NGO Representative' : 'Student Member'),
+      name: m.profiles?.display_name ?? (isNgo ? 'NPO Representative' : 'Professional Member'),
       role: mapMemberRoleLabel(m.role),
       isNgoLead: isNgo,
-      avatar: m.profiles?.avatar_path || (isNgo ? DEFAULT_NGO_AVATAR : DEFAULT_AVATAR),
-      affiliation: isNgo ? row.organizations?.display_name ?? 'Partner NGO' : 'Collegiate Volunteer',
+      avatar: m.profiles?.avatar_path || (isNgo ? orgLogo || DEFAULT_NGO_AVATAR : DEFAULT_AVATAR),
+      affiliation: isNgo ? row.organizations?.display_name ?? 'Partner NPO' : 'Professional Volunteer',
       skills: [],
       assignedTasksCount: assigned.length,
       completedTasksCount: completed.length,
@@ -303,7 +334,7 @@ function mapWorkspaceRow(row: DbWorkspaceRow): WorkspaceProject {
           minute: '2-digit',
         }),
         student: {
-          name: p.profiles?.display_name ?? authorMember?.name ?? 'Student Member',
+          name: p.profiles?.display_name ?? authorMember?.name ?? 'Developer Member',
           avatar: p.profiles?.avatar_path || authorMember?.avatar || DEFAULT_AVATAR,
         },
         completedToday: p.completed_work,
@@ -330,7 +361,7 @@ function mapWorkspaceRow(row: DbWorkspaceRow): WorkspaceProject {
         id: inv.id,
         student: {
           id: inv.invitee_id,
-          name: inv.student_profiles?.profiles?.display_name ?? 'Invited Student',
+          name: inv.student_profiles?.profiles?.display_name ?? 'Invited Developer',
           avatar: inv.student_profiles?.profiles?.avatar_path || DEFAULT_AVATAR,
           affiliation: 'Collegiate Volunteer',
         },
@@ -345,11 +376,42 @@ function mapWorkspaceRow(row: DbWorkspaceRow): WorkspaceProject {
   const durationWeeks = row.projects?.duration_weeks ?? 4;
   const weeklyHours = Number(row.projects?.weekly_commitment_hours ?? 5);
 
+  const ghRepo = Array.isArray(row.github_repositories)
+    ? row.github_repositories[0]
+    : row.github_repositories;
+  const ghEvents = (ghRepo?.github_events ?? [])
+    .slice()
+    .sort((a, b) => (b.occurred_at ?? '').localeCompare(a.occurred_at ?? ''))
+    .map((ev) => ({
+      id: ev.id,
+      type: (ev.event_type === 'pull_request'
+        ? 'Pull request opened'
+        : ev.event_type === 'issue'
+          ? 'Release published'
+          : 'Commit pushed') as
+        | 'Commit pushed'
+        | 'Pull request opened'
+        | 'Pull request merged'
+        | 'Release published',
+      title: ev.event_title,
+      description: ev.event_title,
+      contributor: ev.actor_login ?? 'GitHub Contributor',
+      timestamp: ev.occurred_at
+        ? new Date(ev.occurred_at).toLocaleString('en-US', {
+            month: 'short',
+            day: 'numeric',
+            hour: 'numeric',
+            minute: '2-digit',
+          })
+        : 'Recent',
+      repositoryUrl: ev.event_url || ghRepo?.repository_url || 'https://github.com',
+    }));
+
   return {
     id: row.id,
     title: row.projects?.title ?? 'Project Workspace',
     organization: row.organizations?.display_name ?? 'Partner Organization',
-    organizationAvatar: DEFAULT_NGO_AVATAR,
+    organizationAvatar: row.organizations?.logo_path || DEFAULT_NGO_AVATAR,
     status:
       row.status === 'completed'
         ? 'Completed'
@@ -366,8 +428,8 @@ function mapWorkspaceRow(row: DbWorkspaceRow): WorkspaceProject {
     progressPercent,
     headerImage: row.projects?.cover_image_path || DEFAULT_COVER,
     summary: row.projects?.short_description ?? '',
-    authorizedRepresentative: ngoLead?.name ?? 'Authorized NGO Representative',
-    assignedStudent: studentLead?.name ?? 'Assigned Student',
+    authorizedRepresentative: ngoLead?.name ?? 'Authorized NPO Representative',
+    assignedStudent: studentLead?.name ?? 'Assigned Professional',
     expectedCommitment: `${weeklyHours} hrs/week`,
     expectedDeliverables: row.projects?.expected_deliverables ?? [],
     tasks,
@@ -376,8 +438,9 @@ function mapWorkspaceRow(row: DbWorkspaceRow): WorkspaceProject {
     updates,
     dailyProgress,
     teamInvitations,
-    githubConnected: false,
-    githubEvents: [],
+    githubConnected: ghRepo?.connection_status === 'connected',
+    githubRepository: ghRepo?.repository_full_name,
+    githubEvents: ghEvents,
   };
 }
 
@@ -387,7 +450,7 @@ const WORKSPACE_SELECT = `
     id, title, category, short_description, duration_weeks,
     weekly_commitment_hours, expected_deliverables, cover_image_path
   ),
-  organizations ( id, display_name ),
+  organizations ( id, display_name, logo_path ),
   project_members (
     id, user_id, role, status,
     profiles:user_id ( id, display_name, avatar_path )
@@ -417,6 +480,10 @@ const WORKSPACE_SELECT = `
       profiles ( id, display_name, avatar_path )
     ),
     inviter:invited_by ( id, display_name )
+  ),
+  github_repositories (
+    id, repository_node_id, repository_full_name, repository_url, connection_status,
+    github_events ( id, event_type, actor_login, event_title, event_url, occurred_at )
   )
 `;
 
@@ -667,5 +734,62 @@ export const workspaceService = {
       limit: 10,
     });
     return res.students ?? [];
+  },
+
+  async startGithubOAuth(workspaceId: string): Promise<string> {
+    const res = await invokeEdgeFunction<
+      { authorize_url: string },
+      { workspace_id: string; redirect_origin: string }
+    >('github-oauth-start', {
+      workspace_id: workspaceId,
+      redirect_origin: window.location.origin,
+    });
+    return res.authorize_url;
+  },
+
+  async listGithubRepos(workspaceId: string): Promise<{
+    github_login: string | null;
+    repositories: Array<{
+      node_id: string;
+      full_name: string;
+      html_url: string;
+      is_private: boolean;
+      default_branch: string;
+    }>;
+  }> {
+    return invokeEdgeFunction(
+      `github-repos?workspace_id=${encodeURIComponent(workspaceId)}`,
+      undefined,
+      { method: 'GET' },
+    );
+  },
+
+  async syncGithubRepository(input: {
+    workspaceId: string;
+    repositoryNodeId?: string;
+    repositoryFullName?: string;
+    repositoryUrl?: string;
+  }) {
+    return invokeEdgeFunction<
+      { repository: { repository_full_name: string }; synced_count: number },
+      {
+        workspace_id: string;
+        repository_node_id?: string;
+        repository_full_name?: string;
+        repository_url?: string;
+      }
+    >('github-sync', {
+      workspace_id: input.workspaceId,
+      ...(input.repositoryNodeId ? { repository_node_id: input.repositoryNodeId } : {}),
+      ...(input.repositoryFullName ? { repository_full_name: input.repositoryFullName } : {}),
+      ...(input.repositoryUrl ? { repository_url: input.repositoryUrl } : {}),
+    });
+  },
+
+  async disconnectGithub(workspaceId: string) {
+    return invokeEdgeFunction<{ disconnected: boolean }, { workspace_id: string }>(
+      'github-disconnect',
+      { workspace_id: workspaceId },
+    );
   },
 };

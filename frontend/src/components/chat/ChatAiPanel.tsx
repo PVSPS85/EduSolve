@@ -10,7 +10,7 @@ import {
   X,
   Info,
   HelpCircle,
-} from '../icons';
+} from "../ui/icons";
 
 export interface ChatAiPanelProps {
   conversation: Conversation;
@@ -24,20 +24,46 @@ export default function ChatAiPanel({
   onClose,
   onInsertSuggestedQuestion,
 }: ChatAiPanelProps) {
-  const [panelState, setPanelState] = useState<'idle' | 'loading' | 'ready' | 'error'>('loading');
+  const [panelState, setPanelState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
   const [summaryData, setSummaryData] = useState<AiChatSummaryResponse | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [questionInput, setQuestionInput] = useState('');
 
+  const hasMessages = (conversation?.messages?.length ?? 0) > 0;
+  const hasEncryptedMessages = (conversation?.messages ?? []).some((m) => m.isEncrypted);
+  const [e2eeShareConsented, setE2eeShareConsented] = useState(false);
+
   const runAnalysis = useCallback(
-    async (customQuestion?: string) => {
-      if (!conversation?.id) return;
+    async (customQuestion?: string, forceShare = false) => {
+      if (!conversation?.id || panelState === 'loading') return;
+      if (!hasMessages) {
+        setPanelState('idle');
+        setSummaryData(null);
+        setErrorMessage(null);
+        return;
+      }
+      if (hasEncryptedMessages && !e2eeShareConsented && !forceShare) {
+        return;
+      }
       setPanelState('loading');
       setErrorMessage(null);
       try {
+        const sharedPayload = hasEncryptedMessages
+          ? conversation.messages
+              .filter((m) => !m.decryptError && m.content)
+              .slice(-50)
+              .map((m) => ({
+                sender_role: (m.senderRole === 'student' ? 'student' : 'ngo_representative') as
+                  | 'student'
+                  | 'ngo_representative',
+                body: m.content,
+                sent_at: m.timestamp,
+              }))
+          : undefined;
         const res = await aiService.summarizeChat(
           conversation.id,
           customQuestion?.trim() || null,
+          sharedPayload,
         );
         setSummaryData(res);
         setPanelState('ready');
@@ -48,12 +74,15 @@ export default function ChatAiPanel({
         setPanelState('error');
       }
     },
-    [conversation?.id],
+    [conversation?.id, conversation?.messages, e2eeShareConsented, hasEncryptedMessages, hasMessages, panelState],
   );
 
   useEffect(() => {
-    void runAnalysis();
-  }, [runAnalysis]);
+    setPanelState('idle');
+    setSummaryData(null);
+    setErrorMessage(null);
+    setE2eeShareConsented(false);
+  }, [conversation?.id]);
 
   return (
     <aside className="w-80 sm:w-96 bg-white border-l border-[#E5E7EB] flex flex-col justify-between h-full text-left shadow-xs overflow-hidden animate-fadeIn">
@@ -117,6 +146,72 @@ export default function ChatAiPanel({
 
       {/* 2. Scrollable Analysis Content */}
       <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-5">
+        {!hasMessages && panelState !== 'loading' ? (
+          <div className="py-10 px-4 text-center space-y-3 bg-[#FAF9F6] border border-[#E5E7EB] rounded-2xl">
+            <div className="w-10 h-10 rounded-xl bg-white border border-[#E5E7EB] text-[#70A1A8] flex items-center justify-center mx-auto shadow-2xs">
+              <Info size={18} />
+            </div>
+            <div className="space-y-1">
+              <h4 className="font-bold text-xs text-[#14334A]">
+                Nothing to summarize yet
+              </h4>
+              <p className="text-[11px] text-[#64748B] leading-relaxed">
+                Send or receive a message in this conversation first, then click Summarize Conversation to generate an AI analysis.
+              </p>
+            </div>
+          </div>
+        ) : hasEncryptedMessages && !e2eeShareConsented ? (
+          <div className="py-8 px-4 text-center space-y-3 bg-[#FAF9F6] border border-[#E5E7EB] rounded-2xl">
+            <div className="w-10 h-10 rounded-xl bg-white border border-[#E5E7EB] text-[#166534] flex items-center justify-center mx-auto shadow-2xs">
+              <AlertTriangle size={18} />
+            </div>
+            <div className="space-y-1.5">
+              <h4 className="font-bold text-xs text-[#14334A]">
+                End-to-End Encrypted Conversation
+              </h4>
+              <p className="text-[11px] text-[#64748B] leading-relaxed">
+                Server-side AI summarization is disabled by default. Sharing decrypted messages with the AI Assistant sends plaintext to the AI provider, so it will no longer be private from that provider.
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant="outline-subtle"
+              size="sm"
+              onClick={() => {
+                setE2eeShareConsented(true);
+                void runAnalysis(questionInput, true);
+              }}
+              className="mx-auto text-xs"
+            >
+              Share Decrypted Context &amp; Summarize
+            </Button>
+          </div>
+        ) : panelState === 'idle' && (
+          <div className="py-10 px-4 text-center space-y-4 bg-[#FAF9F6] border border-[#E5E7EB] rounded-2xl">
+            <div className="w-10 h-10 rounded-xl bg-white border border-[#E5E7EB] text-[#14334A] flex items-center justify-center mx-auto shadow-2xs">
+              <Sparkles size={18} className="text-[#836527]" />
+            </div>
+            <div className="space-y-1">
+              <h4 className="font-bold text-xs text-[#14334A]">
+                On-Demand Conversation Summary
+              </h4>
+              <p className="text-[11px] text-[#64748B] leading-relaxed">
+                Click below to generate an AI summary, extract key evidence, and surface open questions for this thread.
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              onClick={() => void runAnalysis(questionInput)}
+              leftIcon={<Sparkles size={14} />}
+              className="mx-auto"
+            >
+              Summarize Conversation
+            </Button>
+          </div>
+        )}
+
         {panelState === 'loading' && (
           <div className="py-16 text-center space-y-3">
             <div className="w-8 h-8 border-3 border-[#14334A]/20 border-t-[#14334A] rounded-full animate-spin mx-auto" />
@@ -238,7 +333,7 @@ export default function ChatAiPanel({
             className="text-[#70A1A8] hover:underline font-semibold flex items-center gap-1 cursor-pointer disabled:opacity-50"
           >
             <RotateCcw size={11} />
-            <span>Re-analyze</span>
+            <span>{panelState === 'idle' ? 'Summarize Conversation' : 'Re-analyze'}</span>
           </button>
         </div>
       </div>

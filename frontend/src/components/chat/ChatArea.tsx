@@ -1,8 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Conversation, ChatMessage, ChatAttachment } from '../../types';
 import {
-  Phone,
-  Video,
   Sparkles,
   MoreVertical,
   Paperclip,
@@ -21,17 +19,19 @@ import {
   Upload,
   ImageIcon,
   UserCheck,
-} from '../icons';
+} from "../ui/icons";
 import Button from '../ui/Button';
+import MessageComposer from './MessageComposer';
 import { FirstChatNotice } from './SafetyModals';
+import ConversationAvatar from './ConversationAvatar';
+import { e2eeService } from '../../services/e2eeService';
+import { useAuth } from '../../contexts/AuthContext';
 
 export interface ChatAreaProps {
   conversation: Conversation;
   userRole: 'student' | 'ngo';
   isAiPanelOpen: boolean;
   onToggleAiPanel: () => void;
-  onStartAudioCall: () => void;
-  onStartVideoCall: () => void;
   onOpenParticipantProfile: () => void;
   onOpenReportModal: () => void;
   onOpenBlockModal: () => void;
@@ -44,6 +44,7 @@ export interface ChatAreaProps {
     rawFile?: File,
   ) => void;
   isSending?: boolean;
+  isLoadingMessages?: boolean;
   suggestedPromptToInsert?: string | null;
   onClearSuggestedPrompt?: () => void;
 }
@@ -53,8 +54,6 @@ export default function ChatArea({
   userRole,
   isAiPanelOpen,
   onToggleAiPanel,
-  onStartAudioCall,
-  onStartVideoCall,
   onOpenParticipantProfile,
   onOpenReportModal,
   onOpenBlockModal,
@@ -62,10 +61,13 @@ export default function ChatArea({
   onEnlargePhoto,
   onSendMessage,
   isSending = false,
+  isLoadingMessages = false,
   suggestedPromptToInsert,
   onClearSuggestedPrompt,
 }: ChatAreaProps) {
+  const { user } = useAuth();
   const [inputText, setInputText] = useState('');
+  const [safetyNumber, setSafetyNumber] = useState<string | null>(null);
   const [replyingTo, setReplyingTo] = useState<ChatMessage | null>(null);
   const [optionsMenuOpen, setOptionsMenuOpen] = useState(false);
   const [attachmentMenuOpen, setAttachmentMenuOpen] = useState(false);
@@ -90,6 +92,17 @@ export default function ChatArea({
       textareaRef.current?.focus();
     }
   }, [suggestedPromptToInsert, onClearSuggestedPrompt]);
+
+  useEffect(() => {
+    if (!user?.id || !conversation.otherParticipantId || conversation.isGroup) {
+      setSafetyNumber(null);
+      return;
+    }
+    void e2eeService
+      .getSafetyNumber(user.id, conversation.otherParticipantId)
+      .then(setSafetyNumber)
+      .catch(() => setSafetyNumber(null));
+  }, [user?.id, conversation.otherParticipantId, conversation.isGroup]);
 
   // Scroll to bottom on new messages
   useEffect(() => {
@@ -173,10 +186,12 @@ export default function ChatArea({
             className="relative shrink-0 text-left cursor-pointer focus:outline-none group"
             title="View participant profile"
           >
-            <img
+            <ConversationAvatar
               src={conversation.avatar}
-              alt={conversation.title}
-              className="w-11 h-11 rounded-2xl object-cover border border-[#E5E7EB] group-hover:border-[#70A1A8] transition-colors"
+              name={conversation.title}
+              seedKey={conversation.organizationId || conversation.title}
+              sizeClass="w-11 h-11"
+              textClass="text-xs"
             />
             {conversation.isGroup ? (
               <span className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-[#14334A] text-white flex items-center justify-center border-2 border-white shadow-xs">
@@ -188,17 +203,23 @@ export default function ChatArea({
           </button>
 
           <div className="min-w-0">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <button
                 type="button"
                 onClick={onOpenParticipantProfile}
-                className="font-extrabold text-sm sm:text-base text-[#14334A] hover:text-[#70A1A8] transition-colors truncate cursor-pointer text-left focus:outline-none"
+                className="font-extrabold text-sm sm:text-base text-[#14334A] hover:text-[#70A1A8] transition-colors cursor-pointer text-left focus:outline-none leading-snug"
               >
                 {conversation.title}
               </button>
 
+              {conversation.counterpartRole === 'ngo' && (
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[#836527] bg-[#FAF3E5] px-2 py-0.5 rounded-full border border-[#EDD7AE] shrink-0">
+                  NPO
+                </span>
+              )}
+
               {conversation.isGroup && (
-                <span className="text-[10px] font-bold text-[#14334A] bg-[#FAF3E5] px-2 py-0.5 rounded-full border border-[#EDD7AE] hidden sm:inline-block">
+                <span className="text-[10px] font-bold text-[#1E4663] bg-[#EBF4F5] px-2 py-0.5 rounded-full border border-[#70A1A8]/30 hidden sm:inline-block shrink-0">
                   Project Team
                 </span>
               )}
@@ -212,6 +233,18 @@ export default function ChatArea({
               <span className={conversation.isOnline ? 'text-[#16A34A] font-semibold' : 'text-[#94A3B8]'}>
                 {conversation.isOnline ? 'Active now' : 'Offline'}
               </span>
+              {safetyNumber && (
+                <>
+                  <span>•</span>
+                  <span
+                    className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#166534] bg-[#F0FDF4] px-2 py-0.5 rounded-full border border-[#BBF7D0]"
+                    title={`Safety Number: ${safetyNumber}`}
+                  >
+                    <ShieldCheck size={11} />
+                    <span>E2EE · {safetyNumber.slice(0, 11)}…</span>
+                  </span>
+                </>
+              )}
             </div>
           </div>
         </div>
@@ -227,26 +260,6 @@ export default function ChatArea({
           >
             {conversation.isGroup ? <Users size={13} /> : <User size={13} />}
             <span>Profile</span>
-          </button>
-
-          {/* Audio Call Button */}
-          <button
-            onClick={onStartAudioCall}
-            className="p-2.5 rounded-xl text-[#14334A] hover:bg-[#EBF4F5] border border-[#E5E7EB] hover:border-[#70A1A8] transition-all cursor-pointer shadow-2xs"
-            title="Start Audio Call"
-            aria-label="Start Audio Call"
-          >
-            <Phone size={16} />
-          </button>
-
-          {/* Video Call Button */}
-          <button
-            onClick={onStartVideoCall}
-            className="p-2.5 rounded-xl text-[#14334A] hover:bg-[#EBF4F5] border border-[#E5E7EB] hover:border-[#70A1A8] transition-all cursor-pointer shadow-2xs"
-            title={conversation.isGroup ? 'Start Team Video Sync' : 'Start Video Call'}
-            aria-label="Start Video Call"
-          >
-            <Video size={16} />
           </button>
 
           {/* AI Assistant Button (Highlighted) */}
@@ -307,7 +320,7 @@ export default function ChatArea({
                     className="w-full text-left px-3 py-2 rounded-xl hover:bg-[#EBF4F5] text-[#14334A] flex items-center gap-2 cursor-pointer border-y border-[#F1F5F9]"
                   >
                     <UserCheck size={14} className="text-[#70A1A8]" />
-                    <span className="font-semibold">Assign Project to Student</span>
+                    <span className="font-semibold">Assign Project to Professional</span>
                   </button>
                 )}
 
@@ -354,12 +367,24 @@ export default function ChatArea({
         <div className="flex items-center my-4">
           <div className="flex-1 border-t border-[#E5E7EB]" />
           <span className="px-3 text-[10px] font-bold uppercase tracking-wider text-[#94A3B8] bg-[#FAF9F6]">
-            Today, October 13
+            {conversation.timestamp && conversation.timestamp !== 'Now'
+              ? conversation.timestamp
+              : 'Conversation History'}
           </span>
           <div className="flex-1 border-t border-[#E5E7EB]" />
         </div>
 
-        {/* Message Bubbles List */}
+        {/* Message Bubbles List / Loading / Empty State */}
+        {isLoadingMessages && conversation.messages.length === 0 ? (
+          <div className="py-12 text-center text-xs text-[#64748B]">
+            Loading conversation history...
+          </div>
+        ) : conversation.messages.length === 0 ? (
+          <div className="py-12 text-center text-xs text-[#64748B]">
+            No messages yet. Send a message below to start the conversation.
+          </div>
+        ) : null}
+
         {conversation.messages.map((msg) => {
           const isOut = msg.isOutgoing;
           return (
@@ -382,8 +407,8 @@ export default function ChatArea({
                     : 'bg-white text-[#183047] border border-[#E5E7EB] rounded-bl-xs'
                 }`}
               >
-                {/* Sender Name in Group Chat */}
-                {conversation.isGroup && !isOut && (
+                {/* Sender Name on Incoming Messages */}
+                {!isOut && (
                   <span className="text-[11px] font-bold text-[#70A1A8] block">
                     {msg.senderName}
                   </span>
@@ -407,6 +432,15 @@ export default function ChatArea({
 
                 {/* Text Message Content */}
                 <p className="whitespace-pre-wrap">{msg.content}</p>
+                {msg.isEncrypted ? (
+                  <span className={`block text-[9px] font-semibold ${isOut ? 'text-white/65' : 'text-[#166534]'}`}>
+                    End-to-end encrypted
+                  </span>
+                ) : (
+                  <span className={`block text-[9px] ${isOut ? 'text-white/55' : 'text-[#94A3B8]'}`}>
+                    Legacy unencrypted
+                  </span>
+                )}
 
                 {/* Attachments Section */}
                 {msg.attachments && msg.attachments.length > 0 && (
@@ -455,6 +489,26 @@ export default function ChatArea({
 
                           <button
                             type="button"
+                            onClick={async () => {
+                              try {
+                                if (msg.attachmentKey) {
+                                  const decBlob = await e2eeService.decryptAttachmentBlob(
+                                    att.url,
+                                    msg.attachmentKey,
+                                  );
+                                  const objUrl = URL.createObjectURL(decBlob);
+                                  const a = document.createElement('a');
+                                  a.href = objUrl;
+                                  a.download = msg.attachmentKey.originalName || att.name;
+                                  a.click();
+                                  URL.revokeObjectURL(objUrl);
+                                } else {
+                                  window.open(att.url, '_blank', 'noopener,noreferrer');
+                                }
+                              } catch {
+                                window.open(att.url, '_blank', 'noopener,noreferrer');
+                              }
+                            }}
                             className="p-1.5 rounded-lg hover:bg-black/10 transition-colors cursor-pointer shrink-0"
                             title="Download project document"
                           >
@@ -520,140 +574,25 @@ export default function ChatArea({
         </div>
       )}
 
-      {/* 5. Staged Attachment Preview (Before Sending) */}
-      {stagedAttachment && (
-        <div className="mx-4 sm:mx-6 mb-2 p-2.5 rounded-xl bg-white border border-[#70A1A8] shadow-xs flex items-center justify-between gap-3 text-xs">
-          <div className="flex items-center gap-2.5 min-w-0">
-            {stagedAttachment.type === 'image' ? (
-              <img
-                src={stagedAttachment.url}
-                alt="Upload preview"
-                className="w-10 h-10 rounded-lg object-cover border border-[#E5E7EB]"
-              />
-            ) : (
-              <div className="w-10 h-10 rounded-lg bg-[#EBF4F5] text-[#1E4663] flex items-center justify-center">
-                <File size={18} />
-              </div>
-            )}
-            <div className="min-w-0">
-              <span className="font-bold text-[#14334A] block truncate">{stagedAttachment.name}</span>
-              <span className="text-[10px] text-[#64748B]">Ready to attach • {stagedAttachment.size}</span>
-            </div>
-          </div>
-
-          <button
-            onClick={() => {
-              setStagedAttachment(null);
-              setStagedFile(null);
-            }}
-            className="text-[#94A3B8] hover:text-[#EA4335] p-1.5 rounded-lg cursor-pointer"
-            title="Remove attachment"
-          >
-            <X size={15} />
-          </button>
-        </div>
-      )}
-
-      {/* 6. Replying To Banner */}
-      {replyingTo && (
-        <div className="mx-4 sm:mx-6 mb-2 p-2.5 rounded-xl bg-white border-l-4 border-[#70A1A8] shadow-xs flex items-center justify-between text-xs">
-          <div className="min-w-0 pr-2">
-            <span className="font-bold text-[#70A1A8] text-[10px] block">
-              Replying to {replyingTo.senderName}:
-            </span>
-            <p className="text-[#64748B] truncate text-xs">"{replyingTo.content}"</p>
-          </div>
-          <button
-            onClick={() => setReplyingTo(null)}
-            className="text-[#94A3B8] hover:text-[#14334A] p-1 cursor-pointer"
-          >
-            <X size={14} />
-          </button>
-        </div>
-      )}
-
-      {/* 7. Message Composer Box */}
-      <div className="p-3 sm:p-4 bg-white border-t border-[#E5E7EB] shrink-0">
-        <form onSubmit={handleSend} className="flex items-end gap-2 relative">
-          
-          {/* Attachment Toggle Button */}
-          <input
-            ref={fileInputRef}
-            type="file"
-            className="hidden"
-            onChange={handleFileSelected}
-          />
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => setAttachmentMenuOpen(!attachmentMenuOpen)}
-              className="p-2.5 rounded-xl text-[#64748B] hover:text-[#14334A] hover:bg-[#FAF9F6] border border-[#E5E7EB] transition-colors cursor-pointer"
-              title="Add photos or project documents"
-            >
-              <Paperclip size={18} />
-            </button>
-
-            {/* Attachment Options Popover */}
-            {attachmentMenuOpen && (
-              <div className="absolute left-0 bottom-full mb-2 w-52 bg-white rounded-2xl border border-[#E5E7EB] shadow-xl p-1.5 z-30 text-xs text-[#183047] space-y-1 animate-fadeIn">
-                <button
-                  type="button"
-                  onClick={() => handleTriggerFilePicker('image/jpeg,image/png,image/webp')}
-                  className="w-full text-left p-2.5 rounded-xl hover:bg-[#FAF9F6] flex items-center gap-2.5 cursor-pointer"
-                >
-                  <ImageIcon size={16} className="text-[#70A1A8]" />
-                  <div>
-                    <strong className="block font-semibold">Upload Photo</strong>
-                    <span className="text-[10px] text-[#94A3B8]">PNG, JPG, WEBP up to 20MB</span>
-                  </div>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    handleTriggerFilePicker(
-                      '.pdf,.txt,.docx,application/pdf,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-                    )
-                  }
-                  className="w-full text-left p-2.5 rounded-xl hover:bg-[#FAF9F6] flex items-center gap-2.5 cursor-pointer"
-                >
-                  <File size={16} className="text-[#836527]" />
-                  <div>
-                    <strong className="block font-semibold">Project Document</strong>
-                    <span className="text-[10px] text-[#94A3B8]">PDF, TXT, DOCX up to 20MB</span>
-                  </div>
-                </button>
-              </div>
-            )}
-          </div>
-
-          {/* Multiline Auto-expanding Input Area */}
-          <div className="flex-1 bg-[#FAF9F6] border border-[#E5E7EB] focus-within:border-[#70A1A8] focus-within:ring-2 focus-within:ring-[#70A1A8]/20 rounded-2xl p-2 transition-all">
-            <textarea
-              ref={textareaRef}
-              rows={1}
-              placeholder="Type your project message... (Press Enter to send, Shift+Enter for new line)"
-              value={inputText}
-              onChange={(e) => setInputText(e.target.value)}
-              onKeyDown={handleKeyDown}
-              className="w-full bg-transparent text-xs sm:text-sm text-[#183047] placeholder-[#94A3B8] outline-none resize-none max-h-32 px-1 py-1"
-            />
-          </div>
-
-          {/* Send Button */}
-          <Button
-            type="submit"
-            variant="primary"
-            size="md"
-            disabled={!inputText.trim() && !stagedAttachment}
-            rightIcon={<Send size={15} />}
-            className="py-2.5 px-4 sm:px-5 shadow-sm"
-          >
-            <span className="hidden sm:inline">Send</span>
-          </Button>
-        </form>
-      </div>
-
+      <MessageComposer
+        stagedAttachment={stagedAttachment}
+        onClearAttachment={() => {
+          setStagedAttachment(null);
+          setStagedFile(null);
+        }}
+        replyingTo={replyingTo}
+        onClearReply={() => setReplyingTo(null)}
+        fileInputRef={fileInputRef}
+        textareaRef={textareaRef}
+        attachmentMenuOpen={attachmentMenuOpen}
+        setAttachmentMenuOpen={setAttachmentMenuOpen}
+        inputText={inputText}
+        setInputText={setInputText}
+        onFileSelected={handleFileSelected}
+        onTriggerFilePicker={handleTriggerFilePicker}
+        onKeyDown={handleKeyDown}
+        onSend={handleSend}
+      />
     </div>
   );
 }

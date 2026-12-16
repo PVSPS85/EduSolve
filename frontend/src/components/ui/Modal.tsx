@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { X } from '../icons';
+import { X } from './icons';
 
 export interface ModalProps {
   isOpen: boolean;

@@ -1,24 +1,45 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { WorkspaceFile, WorkspaceTask } from '../../types';
+import { workspaceService } from '../../services/workspaceService';
 import Button from '../ui/Button';
-import Badge from '../ui/Badge';
-import Modal from '../ui/Modal';
+import WorkspaceFileModals, { QueuedUploadItem } from './WorkspaceFileModals';
 import {
   Folder,
   FileText,
   Upload,
   Download,
-  Trash2,
   Eye,
   CheckCircle2,
   ShieldCheck,
   Search,
-  Plus,
-  Clock,
-  User,
+  RefreshCw,
   X,
   AlertTriangle,
-} from '../icons';
+} from "../ui/icons";
+
+const ALLOWED_MIME_TYPES = new Set([
+  'application/pdf',
+  'text/plain',
+  'application/zip',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+]);
+
+const MAX_FILE_SIZE_BYTES = 52428800; // 50 MiB
+
+
+
+function validateFileForWorkspace(file: File): string | null {
+  if (file.size <= 0 || file.size > MAX_FILE_SIZE_BYTES) {
+    return 'File size must be between 1 byte and 50 MiB.';
+  }
+  if (!ALLOWED_MIME_TYPES.has(file.type)) {
+    return 'Unsupported file type. Allowed: PDF, DOCX, TXT, ZIP, JPEG, PNG, or WEBP.';
+  }
+  return null;
+}
 
 export interface WorkspaceFilesTabProps {
   files: WorkspaceFile[];
@@ -41,14 +62,55 @@ export default function WorkspaceFilesTab({
   // Modals state
   const [uploadModalOpen, setUploadModalOpen] = useState(false);
   const [previewFile, setPreviewFile] = useState<WorkspaceFile | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewError, setPreviewError] = useState<string | null>(null);
   const [downloadToast, setDownloadToast] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
-  // Upload modal form state
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  // Upload modal form state (multi-file queue)
+  const [uploadQueue, setUploadQueue] = useState<QueuedUploadItem[]>([]);
   const [uploadRelatedTaskId, setUploadRelatedTaskId] = useState<string>('');
-  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
+  const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!previewFile) {
+      setPreviewUrl(null);
+      setPreviewError(null);
+      setPreviewLoading(false);
+      return;
+    }
+    const ext = previewFile.fileType.toUpperCase();
+    const supportsInline = ['PDF', 'TXT', 'PNG', 'JPG', 'JPEG', 'WEBP'].includes(ext);
+    if (!supportsInline || !previewFile.downloadUrl) {
+      setPreviewUrl(null);
+      setPreviewError(null);
+      setPreviewLoading(false);
+      return;
+    }
+    let active = true;
+    setPreviewLoading(true);
+    setPreviewError(null);
+    workspaceService
+      .getWorkspaceFileSignedUrl(previewFile.downloadUrl)
+      .then((url) => {
+        if (active) setPreviewUrl(url);
+      })
+      .catch((err) => {
+        if (active) {
+          setPreviewError(
+            err instanceof Error ? err.message : 'Unable to load secure file preview.',
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setPreviewLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [previewFile]);
 
   const filteredFiles = files.filter((f) => {
     if (fileTypeFilter !== 'all' && f.fileType.toLowerCase() !== fileTypeFilter.toLowerCase()) {
@@ -76,29 +138,89 @@ export default function WorkspaceFilesTab({
     }
   };
 
-  const handleStartUpload = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (uploadProgress !== null) return;
-    if (!selectedFile) {
-      setUploadError('Please select a file to upload.');
+  const handleFilesSelected = (fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0) return;
+    setUploadError(null);
+    const nextItems: QueuedUploadItem[] = Array.from(fileList).map((file, idx) => {
+      const validationError = validateFileForWorkspace(file);
+      return {
+        id: `${file.name}-${file.size}-${Date.now()}-${idx}`,
+        file,
+        status: validationError ? 'error' : 'ready',
+        error: validationError ?? undefined,
+      };
+    });
+    setUploadQueue((prev) => {
+      const existingKeys = new Set(prev.map((item) => `${item.file.name}-${item.file.size}`));
+      const unique = nextItems.filter(
+        (item) => !existingKeys.has(`${item.file.name}-${item.file.size}`),
+      );
+      return [...prev, ...unique];
+    });
+  };
+
+  const runUploadQueue = async (onlyFailed = false) => {
+    if (isUploading) return;
+    const targets = uploadQueue.filter((item) =>
+      onlyFailed
+        ? item.status === 'error' && !validateFileForWorkspace(item.file)
+        : item.status === 'ready',
+    );
+    if (targets.length === 0) {
+      setUploadError('Please select at least one valid file to upload.');
       return;
     }
 
+    setIsUploading(true);
     setUploadError(null);
-    setUploadProgress(30);
-    try {
-      await onUploadFile(selectedFile, uploadRelatedTaskId || null);
-      setUploadProgress(100);
-      setUploadModalOpen(false);
-      setSelectedFile(null);
-      setUploadRelatedTaskId('');
-      setUploadProgress(null);
-      setDownloadToast(`Uploaded ${selectedFile.name} to workspace.`);
-      setTimeout(() => setDownloadToast(null), 3000);
-    } catch (err) {
-      setUploadProgress(null);
-      setUploadError(err instanceof Error ? err.message : 'Upload failed. Please try again.');
+    let successCount = 0;
+    let failCount = 0;
+
+    for (const target of targets) {
+      setUploadQueue((prev) =>
+        prev.map((item) =>
+          item.id === target.id ? { ...item, status: 'uploading', error: undefined } : item,
+        ),
+      );
+      try {
+        await onUploadFile(target.file, uploadRelatedTaskId || null);
+        successCount += 1;
+        setUploadQueue((prev) =>
+          prev.map((item) => (item.id === target.id ? { ...item, status: 'uploaded' } : item)),
+        );
+      } catch (err) {
+        failCount += 1;
+        const msg = err instanceof Error ? err.message : 'Upload failed.';
+        setUploadQueue((prev) =>
+          prev.map((item) =>
+            item.id === target.id ? { ...item, status: 'error', error: msg } : item,
+          ),
+        );
+      }
     }
+
+    setIsUploading(false);
+
+    if (failCount === 0 && successCount > 0) {
+      setUploadModalOpen(false);
+      setUploadQueue([]);
+      setUploadRelatedTaskId('');
+      setDownloadToast(
+        successCount === 1
+          ? `Uploaded ${targets[0].file.name} to workspace.`
+          : `Uploaded ${successCount} files to workspace.`,
+      );
+      setTimeout(() => setDownloadToast(null), 3000);
+    } else if (failCount > 0) {
+      setUploadError(
+        `${failCount} file${failCount === 1 ? '' : 's'} failed to upload. Review errors below and retry.`,
+      );
+    }
+  };
+
+  const handleStartUpload = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await runUploadQueue(false);
   };
 
   const fileTypeBadge = (type: string) => {
@@ -165,9 +287,12 @@ export default function WorkspaceFilesTab({
           >
             <option value="all">All File Types</option>
             <option value="pdf">PDF Documents</option>
-            <option value="fig">Figma Prototypes (.fig)</option>
             <option value="docx">Word Specs (.docx)</option>
+            <option value="txt">Text Files (.txt)</option>
             <option value="zip">Handover Archives (.zip)</option>
+            <option value="png">PNG Images (.png)</option>
+            <option value="jpg">JPEG Images (.jpg)</option>
+            <option value="webp">WEBP Images (.webp)</option>
           </select>
         </div>
 
@@ -191,7 +316,7 @@ export default function WorkspaceFilesTab({
         <div className="flex items-center gap-2">
           <ShieldCheck size={16} className="text-[#70A1A8] shrink-0" />
           <span>
-            <strong>Workspace Security:</strong> Project deliverables and files are restricted exclusively to approved team members and NGO coordinators.
+            <strong>Workspace Security:</strong> Project deliverables and files are restricted exclusively to approved team members and NPO coordinators.
           </span>
         </div>
         <span className="text-[10px] font-mono text-[#94A3B8] hidden sm:inline">
@@ -371,159 +496,34 @@ export default function WorkspaceFilesTab({
 
       </div>
 
-      {/* 3. Upload File Modal */}
-      <Modal
-        isOpen={uploadModalOpen}
-        onClose={() => {
-          if (uploadProgress !== null) return;
+      <WorkspaceFileModals
+        tasks={tasks}
+        uploadModalOpen={uploadModalOpen}
+        isUploading={isUploading}
+        uploadError={uploadError}
+        uploadQueue={uploadQueue}
+        setUploadQueue={setUploadQueue}
+        uploadRelatedTaskId={uploadRelatedTaskId}
+        setUploadRelatedTaskId={setUploadRelatedTaskId}
+        onCloseUpload={() => {
+          if (isUploading) return;
           setUploadModalOpen(false);
           setUploadError(null);
-          setSelectedFile(null);
+          setUploadQueue([]);
         }}
-        title="Upload Project Deliverable"
-        description="Upload a real file (PDF, DOCX, TXT, ZIP, JPEG, PNG, or WEBP · max 50 MiB) to private workspace storage."
-        maxWidth="md"
-      >
-        <form onSubmit={(e) => void handleStartUpload(e)} className="space-y-4 text-left -mt-2 text-xs">
-          <div>
-            <label className="font-semibold text-[#14334A] block mb-1">
-              Select File <span className="text-[#A57E59]">*</span>
-            </label>
-            <input
-              type="file"
-              required
-              accept=".pdf,.docx,.txt,.zip,.jpg,.jpeg,.png,.webp"
-              disabled={uploadProgress !== null}
-              onChange={(e) => {
-                setUploadError(null);
-                setSelectedFile(e.target.files?.[0] ?? null);
-              }}
-              className="w-full bg-[#FAF9F6] text-xs text-[#183047] p-2.5 rounded-xl border border-[#E5E7EB] focus:border-[#70A1A8] outline-none"
-            />
-            {selectedFile && (
-              <p className="mt-1 text-[11px] text-[#64748B]">
-                Selected: <strong>{selectedFile.name}</strong> ({(selectedFile.size / 1024).toFixed(1)} KB)
-              </p>
-            )}
-          </div>
-
-          <div>
-            <label className="font-semibold text-[#14334A] block mb-1">
-              Related Project Task (Optional)
-            </label>
-            <select
-              value={uploadRelatedTaskId}
-              disabled={uploadProgress !== null}
-              onChange={(e) => setUploadRelatedTaskId(e.target.value)}
-              className="w-full bg-[#FAF9F6] text-xs text-[#183047] p-2.5 rounded-xl border border-[#E5E7EB] focus:border-[#70A1A8] outline-none"
-            >
-              <option value="">General Project Asset</option>
-              {tasks.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.title}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {uploadError && (
-            <div
-              role="alert"
-              className="p-3 bg-[#FEF2F2] border border-[#FCA5A5] rounded-xl text-xs text-[#991B1B] flex items-center gap-2"
-            >
-              <AlertTriangle size={14} />
-              <span>{uploadError}</span>
-            </div>
-          )}
-
-          {uploadProgress !== null && (
-            <div className="p-3 bg-[#FAF9F6] rounded-xl border border-[#E5E7EB] space-y-1.5">
-              <div className="flex justify-between font-semibold text-[#14334A]">
-                <span>Uploading {selectedFile?.name ?? 'file'}...</span>
-                <span>{uploadProgress}%</span>
-              </div>
-              <div className="w-full h-1.5 bg-white rounded-full overflow-hidden border border-[#E5E7EB]">
-                <div
-                  style={{ width: `${uploadProgress}%` }}
-                  className="h-full bg-[#70A1A8] transition-all duration-300"
-                />
-              </div>
-            </div>
-          )}
-
-          <div className="pt-3 border-t border-[#E5E7EB] flex justify-end gap-2">
-            <Button
-              variant="outline-subtle"
-              size="sm"
-              type="button"
-              disabled={uploadProgress !== null}
-              onClick={() => {
-                setUploadModalOpen(false);
-                setUploadError(null);
-                setSelectedFile(null);
-              }}
-            >
-              Cancel
-            </Button>
-            <Button
-              variant="primary"
-              size="sm"
-              type="submit"
-              disabled={uploadProgress !== null || !selectedFile}
-            >
-              {uploadProgress !== null ? 'Uploading...' : 'Confirm Upload'}
-            </Button>
-          </div>
-        </form>
-      </Modal>
-
-      {/* 4. File Preview Modal */}
-      {previewFile && (
-        <Modal
-          isOpen={true}
-          onClose={() => setPreviewFile(null)}
-          title={previewFile.name}
-          description={`Uploaded by ${previewFile.uploadedBy.name} on ${previewFile.uploadDate} • ${previewFile.size}`}
-          maxWidth="md"
-        >
-          <div className="text-left -mt-2 space-y-4 text-xs">
-            {/* Mock Preview Content */}
-            <div className="p-8 rounded-2xl bg-[#FAF9F6] border border-[#E5E7EB] text-center space-y-3">
-              <div className="w-16 h-16 rounded-2xl bg-white border border-[#E5E7EB] text-[#70A1A8] flex items-center justify-center mx-auto shadow-2xs">
-                <FileText size={32} />
-              </div>
-              <div>
-                <strong className="block text-sm text-[#14334A]">{previewFile.name}</strong>
-                <span className="text-xs text-[#64748B]">
-                  Associated Task: {previewFile.relatedTask || 'Project Asset'}
-                </span>
-              </div>
-              <p className="text-[11px] text-[#94A3B8] max-w-sm mx-auto">
-                Authorized workspace preview. Deliverable satisfies Phase 2 milestone requirements.
-              </p>
-            </div>
-
-            <div className="pt-3 border-t border-[#E5E7EB] flex items-center justify-between">
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={() => {
-                  void handleDownload(previewFile);
-                  setPreviewFile(null);
-                }}
-                leftIcon={<Download size={14} />}
-              >
-                Download Document
-              </Button>
-
-              <Button variant="outline-subtle" size="sm" onClick={() => setPreviewFile(null)}>
-                Close Preview
-              </Button>
-            </div>
-          </div>
-        </Modal>
-      )}
-
+        onFilesSelected={handleFilesSelected}
+        onStartUpload={(e) => void handleStartUpload(e)}
+        onRetryFailed={() => void runUploadQueue(true)}
+        canRetryFailed={uploadQueue.some(
+          (q) => q.status === 'error' && !validateFileForWorkspace(q.file),
+        )}
+        previewFile={previewFile}
+        onClosePreview={() => setPreviewFile(null)}
+        previewLoading={previewLoading}
+        previewError={previewError}
+        previewUrl={previewUrl}
+        onDownload={(file) => void handleDownload(file)}
+      />
     </div>
   );
 }

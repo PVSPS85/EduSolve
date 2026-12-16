@@ -3,9 +3,15 @@ import { ArrowUpRight, ShieldCheck, Mail, MapPin } from '../ui/icons';
 
 interface FooterProps {
   onOpenPolicyModal?: (policyName: string) => void;
+  onNavigateTerms?: () => void;
+  onNavigatePrivacy?: () => void;
 }
 
-export default function Footer({ onOpenPolicyModal }: FooterProps) {
+export default function Footer({
+  onOpenPolicyModal,
+  onNavigateTerms,
+  onNavigatePrivacy,
+}: FooterProps) {
   const currentYear = new Date().getFullYear();
 
   const handleLinkClick = (e: React.MouseEvent<HTMLAnchorElement>, href: string) => {
@@ -41,13 +47,13 @@ export default function Footer({ onOpenPolicyModal }: FooterProps) {
                   EduSolve
                 </span>
                 <span className="text-[10px] font-semibold text-[#64748B] tracking-wider uppercase block -mt-1">
-                  Students · NGOs · Real Impact
+                  PROFESSIONALS · NPOS · REAL IMPACT
                 </span>
               </div>
             </div>
 
             <p className="text-xs text-[#64748B] leading-relaxed max-w-sm mb-5">
-              EduSolve connects verified non-profit organizations with student volunteers who collaborate to solve real-world community problems in education, digital literacy, and civic opportunity.
+              EduSolve connects verified non-profit organizations with professionals who collaborate to solve real-world community problems in education, digital literacy, and civic opportunity.
             </p>
 
             <div className="flex items-center gap-2 text-xs text-[#836527] bg-[#FAF3E5] px-3 py-1.5 rounded-lg border border-[#EDD7AE]/70">
@@ -108,10 +114,10 @@ export default function Footer({ onOpenPolicyModal }: FooterProps) {
             </h4>
             <ul className="space-y-2.5 text-xs">
               <li>
-                <span className="text-[#183047] font-medium">Student Volunteer Guide</span>
+                <span className="text-[#183047] font-medium">Professional Volunteer Guide</span>
               </li>
               <li>
-                <span className="text-[#183047] font-medium">NGO Project Scoping</span>
+                <span className="text-[#183047] font-medium">NPO Project Scoping</span>
               </li>
               <li>
                 <span className="text-[#183047] font-medium">University Partnerships</span>
@@ -130,10 +136,12 @@ export default function Footer({ onOpenPolicyModal }: FooterProps) {
             <ul className="space-y-2.5 text-xs">
               <li>
                 <a
-                  href="#privacy-policy"
+                  href="/privacy"
                   onClick={(e) => {
-                    e.preventDefault();
-                    if (onOpenPolicyModal) onOpenPolicyModal('Privacy Policy');
+                    if (onNavigatePrivacy) {
+                      e.preventDefault();
+                      onNavigatePrivacy();
+                    }
                   }}
                   className="hover:text-[#14334A] transition-colors"
                 >
@@ -142,14 +150,16 @@ export default function Footer({ onOpenPolicyModal }: FooterProps) {
               </li>
               <li>
                 <a
-                  href="#terms-of-service"
+                  href="/terms"
                   onClick={(e) => {
-                    e.preventDefault();
-                    if (onOpenPolicyModal) onOpenPolicyModal('Terms of Service');
+                    if (onNavigateTerms) {
+                      e.preventDefault();
+                      onNavigateTerms();
+                    }
                   }}
                   className="hover:text-[#14334A] transition-colors"
                 >
-                  Terms of Service
+                  Terms &amp; Conditions
                 </a>
               </li>
               <li>
@@ -184,7 +194,7 @@ export default function Footer({ onOpenPolicyModal }: FooterProps) {
         {/* Bottom Bar: Copyright & Platform Notice */}
         <div className="pt-8 flex flex-col md:flex-row items-center justify-between gap-4 text-xs text-[#94A3B8]">
           <p>
-            © {currentYear} EduSolve. All rights reserved. Students · NGOs · Real Impact.
+            © {currentYear} EduSolve. All rights reserved. Professionals · NPOs · Real Impact.
           </p>
 
           <p className="text-center md:text-right max-w-md text-[11px] leading-normal">

@@ -6,7 +6,7 @@ import { profileService, LoadedNgoOrganization } from '../../services/profileSer
 import { projectService } from '../../services/projectService';
 import { aiService, AiNgoProfileSummaryResponse } from '../../services/aiService';
 import Button from '../ui/Button';
-import Modal from '../ui/Modal';
+import NgoProfileEditModal from './NgoProfileEditModal';
 import {
   ArrowLeft,
   Building2,
@@ -27,7 +27,7 @@ import {
   Edit,
   Check,
   Sparkles,
-} from '../icons';
+} from "../ui/icons";
 
 export interface NgoProfilePageProps {
   ngoProfile?: NgoProfileData;
@@ -253,43 +253,6 @@ export default function NgoProfilePage({
 
   return (
     <div className="min-h-screen bg-[#FAF9F6] text-[#183047] pb-24 text-left">
-      
-      {/* Top Sub-Nav Bar */}
-      <div className="bg-white border-b border-[#E5E7EB] sticky top-0 z-30 shadow-2xs">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex items-center justify-between">
-          <button
-            onClick={onBack}
-            className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-[#14334A] hover:text-[#70A1A8] py-1.5 px-3 rounded-xl hover:bg-[#FAF9F6] border border-transparent hover:border-[#E5E7EB] transition-colors cursor-pointer"
-          >
-            <ArrowLeft size={16} />
-            <span>Back</span>
-          </button>
-
-          {/* Right bar: Member Role & Edit CTA (respecting RLS permissions) */}
-          <div className="flex items-center gap-2 text-xs">
-            {orgRecord?.memberRole && (
-              <span className="px-2.5 py-1 rounded-full bg-[#FAF9F6] border border-[#E5E7EB] text-[#14334A] font-semibold capitalize">
-                Role: {orgRecord.memberRole}
-              </span>
-            )}
-            {orgRecord?.canEdit && (
-              <Button
-                variant="outline-subtle"
-                size="sm"
-                onClick={() => {
-                  setSaveError(null);
-                  setEditOpen(true);
-                }}
-                leftIcon={<Edit size={13} />}
-                className="text-xs"
-              >
-                Edit Organization
-              </Button>
-            )}
-          </div>
-        </div>
-      </div>
-
       {/* Main Container */}
       <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8 space-y-6">
 
@@ -315,7 +278,7 @@ export default function NgoProfilePage({
           <div className="bg-white rounded-3xl border border-[#E5E7EB] p-10 text-center space-y-2">
             <h2 className="text-base font-bold text-[#14334A]">No Organization Linked</h2>
             <p className="text-xs text-[#64748B]">
-              You are not currently an active member of an NGO organization.
+              You are not currently an active member of an NPO organization.
             </p>
           </div>
         ) : (
@@ -346,7 +309,7 @@ export default function NgoProfilePage({
                   ? 'Submitted statutory registration documents are being compared against public non-profit registries by the EduSolve trust team.'
                   : verificationStatus === 'additional-info'
                   ? 'Our compliance team has requested a copy of your state non-profit exemption certificate before full verified partner status can be granted.'
-                  : 'This organization registration did not meet our community collaboration standards. Problem briefs cannot be published to student volunteers.'}
+                  : 'This organization registration did not meet our community collaboration standards. Problem briefs cannot be published to professionals.'}
               </span>
             </div>
           </div>
@@ -389,25 +352,43 @@ export default function NgoProfilePage({
 
             {/* Actions */}
             <div className="flex flex-wrap items-center gap-2.5 self-stretch sm:self-auto">
-              <Button
-                variant="outline-subtle"
-                size="sm"
-                onClick={() => setIsFollowing(!isFollowing)}
-                leftIcon={isFollowing ? <BookmarkFilled size={14} className="text-[#836527]" /> : <Bookmark size={14} />}
-                className="flex-1 sm:flex-none text-xs"
-              >
-                {isFollowing ? 'Following Organization' : 'Follow Organization'}
-              </Button>
+              {orgRecord?.canEdit && (
+                <Button
+                  variant="outline-subtle"
+                  size="sm"
+                  onClick={() => {
+                    setSaveError(null);
+                    setEditOpen(true);
+                  }}
+                  leftIcon={<Edit size={13} />}
+                  className="text-xs shrink-0"
+                >
+                  Edit Organization
+                </Button>
+              )}
+              {!orgRecord?.canEdit && (
+                <>
+                  <Button
+                    variant="outline-subtle"
+                    size="sm"
+                    onClick={() => setIsFollowing(!isFollowing)}
+                    leftIcon={isFollowing ? <BookmarkFilled size={14} className="text-[#836527]" /> : <Bookmark size={14} />}
+                    className="flex-1 sm:flex-none text-xs"
+                  >
+                    {isFollowing ? 'Following Organization' : 'Follow Organization'}
+                  </Button>
 
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={onOpenConversation}
-                leftIcon={<MessageSquare size={14} />}
-                className="flex-1 sm:flex-none text-xs shadow-xs"
-              >
-                Message Coordinator
-              </Button>
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={onOpenConversation}
+                    leftIcon={<MessageSquare size={14} />}
+                    className="flex-1 sm:flex-none text-xs shadow-xs"
+                  >
+                    Message Coordinator
+                  </Button>
+                </>
+              )}
               {user && orgRecord?.id && (
                 <Button
                   variant="outline-subtle"
@@ -549,26 +530,19 @@ export default function NgoProfilePage({
                     key={project.id}
                     className="p-4 rounded-2xl bg-[#FAF9F6] border border-[#E5E7EB] hover:border-[#70A1A8] transition-all flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs group"
                   >
-                    <div className="flex items-start sm:items-center gap-3 min-w-0">
-                      <img
-                        src={project.image}
-                        alt={project.title}
-                        className="w-14 h-14 rounded-xl object-cover shrink-0 border border-[#E5E7EB]"
-                      />
-                      <div className="min-w-0">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-[#70A1A8] block">
-                          {project.category} · {project.duration}
-                        </span>
-                        <h4
-                          onClick={() => onSelectProject(project)}
-                          className="font-bold text-sm text-[#14334A] group-hover:text-[#1E4663] transition-colors truncate cursor-pointer"
-                        >
-                          {project.title}
-                        </h4>
-                        <span className="text-[11px] text-[#64748B]">
-                          {project.teamSize} • {project.commitment}
-                        </span>
-                      </div>
+                    <div className="min-w-0">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-[#70A1A8] block">
+                        {project.category} · {project.duration}
+                      </span>
+                      <h4
+                        onClick={() => onSelectProject(project)}
+                        className="font-bold text-sm text-[#14334A] group-hover:text-[#1E4663] transition-colors truncate cursor-pointer"
+                      >
+                        {project.title}
+                      </h4>
+                      <span className="text-[11px] text-[#64748B]">
+                        {project.teamSize} • {project.commitment}
+                      </span>
                     </div>
 
                     <Button
@@ -645,12 +619,14 @@ export default function NgoProfilePage({
 
               <div className="flex justify-between py-1 border-b border-[#F1F5F9]">
                 <span className="text-[#64748B]">Active Community Briefs:</span>
-                <strong className="text-[#14334A]">{displayOrg.activeProjectsCount}</strong>
+                <strong className="text-[#14334A]">
+                  {orgProjects.filter((p) => p.status === 'published' || p.status === 'in_progress').length}
+                </strong>
               </div>
 
               <div className="flex justify-between py-1 border-b border-[#F1F5F9]">
-                <span className="text-[#64748B]">Student Cohorts Completed:</span>
-                <strong className="text-[#14334A]">4 Cohorts</strong>
+                <span className="text-[#64748B]">Total Organization Briefs:</span>
+                <strong className="text-[#14334A]">{orgProjects.length}</strong>
               </div>
 
               <div className="flex justify-between py-1">
@@ -678,111 +654,29 @@ export default function NgoProfilePage({
 
       </div>
 
-      {/* Edit Organization Modal */}
-      <Modal
+      <NgoProfileEditModal
         isOpen={editOpen}
         onClose={() => setEditOpen(false)}
-        title="Edit Organization Profile"
-        description="Update public organization details visible to student volunteers."
-        maxWidth="md"
-      >
-        <form onSubmit={(e) => void handleSaveOrg(e)} className="text-left -mt-2 space-y-3">
-          {saveError && (
-            <div className="bg-[#FEF2F2] border border-[#FECACA] text-[#B91C1C] p-2.5 rounded-xl text-xs">
-              {saveError}
-            </div>
-          )}
-          <div>
-            <label className="text-xs font-semibold text-[#14334A] block mb-1">Display Name</label>
-            <input
-              type="text"
-              required
-              minLength={2}
-              value={formDisplayName}
-              onChange={(e) => setFormDisplayName(e.target.value)}
-              className="w-full bg-[#FAF9F6] text-xs text-[#183047] p-2.5 rounded-xl border border-[#E5E7EB] focus:border-[#70A1A8] outline-none"
-            />
-          </div>
-          <div>
-            <label className="text-xs font-semibold text-[#14334A] block mb-1">Mission Statement</label>
-            <textarea
-              rows={2}
-              value={formMission}
-              onChange={(e) => setFormMission(e.target.value)}
-              className="w-full bg-[#FAF9F6] text-xs text-[#183047] p-2.5 rounded-xl border border-[#E5E7EB] focus:border-[#70A1A8] outline-none"
-            />
-          </div>
-          <div>
-            <label className="text-xs font-semibold text-[#14334A] block mb-1">About Organization</label>
-            <textarea
-              rows={3}
-              value={formDescription}
-              onChange={(e) => setFormDescription(e.target.value)}
-              className="w-full bg-[#FAF9F6] text-xs text-[#183047] p-2.5 rounded-xl border border-[#E5E7EB] focus:border-[#70A1A8] outline-none"
-            />
-          </div>
-          <div>
-            <label className="text-xs font-semibold text-[#14334A] block mb-1">
-              Focus Areas (comma-separated)
-            </label>
-            <input
-              type="text"
-              value={formFocusAreas}
-              onChange={(e) => setFormFocusAreas(e.target.value)}
-              placeholder="Education, Digital Literacy, Rural Health"
-              className="w-full bg-[#FAF9F6] text-xs text-[#183047] p-2.5 rounded-xl border border-[#E5E7EB] focus:border-[#70A1A8] outline-none"
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            <div>
-              <label className="text-xs font-semibold text-[#14334A] block mb-1">City</label>
-              <input
-                type="text"
-                value={formCity}
-                onChange={(e) => setFormCity(e.target.value)}
-                className="w-full bg-[#FAF9F6] text-xs text-[#183047] p-2.5 rounded-xl border border-[#E5E7EB] focus:border-[#70A1A8] outline-none"
-              />
-            </div>
-            <div>
-              <label className="text-xs font-semibold text-[#14334A] block mb-1">Region / State</label>
-              <input
-                type="text"
-                value={formRegion}
-                onChange={(e) => setFormRegion(e.target.value)}
-                className="w-full bg-[#FAF9F6] text-xs text-[#183047] p-2.5 rounded-xl border border-[#E5E7EB] focus:border-[#70A1A8] outline-none"
-              />
-            </div>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <div>
-              <label className="text-xs font-semibold text-[#14334A] block mb-1">Website URL</label>
-              <input
-                type="url"
-                value={formWebsite}
-                onChange={(e) => setFormWebsite(e.target.value)}
-                className="w-full bg-[#FAF9F6] text-xs text-[#183047] p-2.5 rounded-xl border border-[#E5E7EB] focus:border-[#70A1A8] outline-none"
-              />
-            </div>
-            <div>
-              <label className="text-xs font-semibold text-[#14334A] block mb-1">Public Email</label>
-              <input
-                type="email"
-                value={formContactEmail}
-                onChange={(e) => setFormContactEmail(e.target.value)}
-                className="w-full bg-[#FAF9F6] text-xs text-[#183047] p-2.5 rounded-xl border border-[#E5E7EB] focus:border-[#70A1A8] outline-none"
-              />
-            </div>
-          </div>
-          <div className="flex justify-end gap-2 pt-2 border-t border-[#E5E7EB]">
-            <Button type="button" variant="outline-subtle" size="sm" onClick={() => setEditOpen(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" variant="primary" size="sm" disabled={isSaving}>
-              {isSaving ? 'Saving...' : 'Save Changes'}
-            </Button>
-          </div>
-        </form>
-      </Modal>
+        onSubmit={(e) => void handleSaveOrg(e)}
+        isSaving={isSaving}
+        saveError={saveError}
+        formDisplayName={formDisplayName}
+        setFormDisplayName={setFormDisplayName}
+        formMission={formMission}
+        setFormMission={setFormMission}
+        formDescription={formDescription}
+        setFormDescription={setFormDescription}
+        formFocusAreas={formFocusAreas}
+        setFormFocusAreas={setFormFocusAreas}
+        formCity={formCity}
+        setFormCity={setFormCity}
+        formRegion={formRegion}
+        setFormRegion={setFormRegion}
+        formWebsite={formWebsite}
+        setFormWebsite={setFormWebsite}
+        formContactEmail={formContactEmail}
+        setFormContactEmail={setFormContactEmail}
+      />
 
     </div>
   );

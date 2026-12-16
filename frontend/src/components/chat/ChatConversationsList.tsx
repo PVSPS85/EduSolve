@@ -8,8 +8,8 @@ import {
   CheckCircle2,
   X,
   Compass,
-  ArrowLeft,
-} from '../icons';
+} from "../ui/icons";
+import ConversationAvatar from './ConversationAvatar';
 
 export interface ChatConversationsListProps {
   conversations: Conversation[];
@@ -84,10 +84,10 @@ export default function ChatConversationsList({
           <button
             onClick={onToggleRole}
             className="text-[11px] font-semibold px-2.5 py-1 rounded-xl bg-white border border-[#E5E7EB] hover:border-[#70A1A8] text-[#14334A] transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs"
-            title="Toggle between Student and NGO perspective"
+            title="Toggle between Professional and NPO perspective"
           >
             {isStudent ? <User size={12} className="text-[#70A1A8]" /> : <Building2 size={12} className="text-[#836527]" />}
-            <span>{isStudent ? 'Student' : 'NGO'}</span>
+            <span>{isStudent ? 'Professional' : 'NPO'}</span>
           </button>
         </div>
 
@@ -157,10 +157,12 @@ export default function ChatConversationsList({
               >
                 {/* Avatar with Group indicator & Online status */}
                 <div className="relative shrink-0">
-                  <img
+                  <ConversationAvatar
                     src={conv.avatar}
-                    alt={conv.title}
-                    className="w-12 h-12 rounded-2xl object-cover border border-[#E5E7EB] shadow-2xs"
+                    name={conv.title}
+                    seedKey={conv.organizationId || conv.title}
+                    sizeClass="w-12 h-12"
+                    textClass="text-sm"
                   />
 
                   {conv.isGroup && (
@@ -182,25 +184,37 @@ export default function ChatConversationsList({
 
                 {/* Info & Snippet */}
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between gap-1 mb-0.5">
+                  <div className="flex items-start justify-between gap-2 mb-1">
                     <h4
-                      className={`text-xs sm:text-sm truncate leading-tight ${
+                      className={`text-xs sm:text-sm line-clamp-2 leading-snug ${
                         isSelected ? 'font-extrabold text-[#14334A]' : 'font-bold text-[#183047]'
                       }`}
                     >
                       {conv.title}
                     </h4>
-                    <span className="text-[10px] text-[#94A3B8] shrink-0 font-medium">
+                    <span className="text-[10px] text-[#94A3B8] shrink-0 font-medium pt-0.5">
                       {conv.timestamp}
                     </span>
                   </div>
 
-                  {/* Project Context Chip */}
-                  {conv.projectTitle && (
-                    <span className="text-[10px] font-semibold text-[#70A1A8] block truncate mb-1">
-                      {conv.projectTitle}
-                    </span>
-                  )}
+                  {/* Role & Project Context */}
+                  <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                    {conv.counterpartRole === 'ngo' && (
+                      <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider bg-[#FAF3E5] text-[#836527] border border-[#EDD7AE] shrink-0">
+                        NPO
+                      </span>
+                    )}
+                    {conv.isGroup && (
+                      <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider bg-[#EBF4F5] text-[#1E4663] border border-[#70A1A8]/30 shrink-0">
+                        Team
+                      </span>
+                    )}
+                    {conv.projectTitle && (
+                      <span className="text-[10px] font-semibold text-[#70A1A8] truncate">
+                        {conv.projectTitle}
+                      </span>
+                    )}
+                  </div>
 
                   {/* Last message preview */}
                   <p
@@ -227,18 +241,6 @@ export default function ChatConversationsList({
           </div>
         )}
       </div>
-
-      {/* 3. Footer Back to Project Feed */}
-      <div className="p-3 bg-[#FAF9F6] border-t border-[#E5E7EB] text-center">
-        <button
-          onClick={onNavigateFeed}
-          className="text-xs font-semibold text-[#14334A] hover:text-[#70A1A8] inline-flex items-center gap-1.5 cursor-pointer"
-        >
-          <ArrowLeft size={13} />
-          <span>Return to Shared Project Feed</span>
-        </button>
-      </div>
-
     </div>
   );
 }

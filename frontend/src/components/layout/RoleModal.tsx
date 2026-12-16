@@ -64,8 +64,8 @@ export default function RoleModal({
       }
       description={
         isSignIn
-          ? 'Select whether you are accessing the Student Volunteer portal or the Verified NGO Partner portal.'
-          : 'EduSolve provides dedicated experiences designed for student teams and community non-profits.'
+          ? 'Select whether you are accessing the Professional Volunteer portal or the Verified NPO Partner portal.'
+          : 'EduSolve provides dedicated experiences designed for professional teams and community non-profits.'
       }
       maxWidth="lg"
     >
@@ -85,7 +85,7 @@ export default function RoleModal({
             }`}
           >
             <User className="w-4 h-4" />
-            <span>I am a Student</span>
+            <span>I am a Professional</span>
           </button>
 
           <button
@@ -101,7 +101,7 @@ export default function RoleModal({
             }`}
           >
             <Building2 className="w-4 h-4" />
-            <span>I represent an NGO</span>
+            <span>I represent an NPO</span>
           </button>
         </div>
 
@@ -110,9 +110,9 @@ export default function RoleModal({
           <div className="bg-[#EBF4F5]/60 border border-[#70A1A8]/30 rounded-2xl p-5 mb-6">
             <div className="flex items-center justify-between mb-2">
               <span className="text-xs font-bold uppercase tracking-wider text-[#1E4663]">
-                Student Volunteer Track
+                Professional Volunteer Track
               </span>
-              <Badge variant="teal" size="sm">Open for University Students</Badge>
+              <Badge variant="teal" size="sm">Open for Professionals</Badge>
             </div>
             <p className="text-sm text-[#183047] font-medium leading-relaxed mb-3">
               Join high-impact project teams in digital literacy, STEM tutoring, and educational access.
@@ -142,7 +142,7 @@ export default function RoleModal({
                 rightIcon={<ArrowRight size={14} />}
                 className="justify-center text-xs"
               >
-                Create Student Account
+                Create Professional Account
               </Button>
               <Button
                 variant="outline"
@@ -151,7 +151,7 @@ export default function RoleModal({
                 onClick={() => handleGoToAuth('student-login')}
                 className="justify-center text-xs"
               >
-                Student Sign In
+                Professional Sign In
               </Button>
             </div>
           </div>
@@ -161,10 +161,10 @@ export default function RoleModal({
               <span className="text-xs font-bold uppercase tracking-wider text-[#836527]">
                 Community Organization Track
               </span>
-              <Badge variant="sand" size="sm">For Verified 501(c)(3) & NGOs</Badge>
+              <Badge variant="sand" size="sm">For Verified 501(c)(3) & NPOs</Badge>
             </div>
             <p className="text-sm text-[#183047] font-medium leading-relaxed mb-3">
-              Submit your educational or digital literacy challenge and get matched with qualified student squads.
+              Submit your educational or digital literacy challenge and get matched with qualified professional squads.
             </p>
             <ul className="space-y-1.5 text-xs text-[#64748B] mb-5">
               <li className="flex items-center gap-2">

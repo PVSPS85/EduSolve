@@ -74,14 +74,14 @@ export default function BothSidesSection({
             Designed for Both Sides of Impact
           </h2>
           <p className="mt-4 text-base sm:text-lg text-[#64748B] leading-relaxed">
-            EduSolve is engineered to provide equal dignity, clarity, and value to university students and grassroots community organizations.
+            EduSolve is engineered to provide equal dignity, clarity, and value to professionals and grassroots community organizations.
           </p>
         </div>
 
         {/* Dual Balanced Columns */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-stretch">
           
-          {/* Card 1: For Students */}
+          {/* Card 1: For Developers */}
           <div className="bg-white rounded-3xl border border-[#E5E7EB] p-8 sm:p-10 flex flex-col justify-between shadow-[0_8px_30px_rgba(20,51,74,0.05)] hover:border-[#70A1A8] transition-all duration-300 relative overflow-hidden group">
             {/* Top decorative accent ribbon */}
             <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-[#14334A] to-[#70A1A8]" />
@@ -93,12 +93,12 @@ export default function BothSidesSection({
                   <GraduationCap className="w-7 h-7 text-[#14334A]" />
                 </div>
                 <span className="text-xs font-bold uppercase tracking-wider text-[#70A1A8] bg-[#EBF4F5] px-3 py-1 rounded-full border border-[#70A1A8]/30">
-                  Student Volunteers
+                  Professional Volunteers
                 </span>
               </div>
 
               <h3 className="text-2xl font-bold text-[#14334A] mb-3">
-                For Students & Academic Teams
+                For Professionals & Academic Teams
               </h3>
               <p className="text-sm text-[#64748B] leading-relaxed mb-8">
                 Discover meaningful community projects, share your developing technical or creative skills, collaborate with peers, and build a verified portfolio of genuine civic impact.
@@ -134,7 +134,7 @@ export default function BothSidesSection({
                 rightIcon={<ArrowRight className="w-4 h-4 ml-1" />}
                 className="justify-center"
               >
-                Join as a Student
+                Join as a Professional
               </Button>
             </div>
           </div>
@@ -156,7 +156,7 @@ export default function BothSidesSection({
               </div>
 
               <h3 className="text-2xl font-bold text-[#14334A] mb-3">
-                For Verified NGOs & Non-Profits
+                For Verified NPOs & Non-Profits
               </h3>
               <p className="text-sm text-[#64748B] leading-relaxed mb-8">
                 Submit pressing community problems, connect with skilled and supervised student talent, and develop sustainable educational and digital resources tailored to your constituents.
@@ -192,7 +192,7 @@ export default function BothSidesSection({
                 rightIcon={<ArrowRight className="w-4 h-4 ml-1" />}
                 className="justify-center"
               >
-                Register an NGO
+                Register an NPO
               </Button>
             </div>
           </div>

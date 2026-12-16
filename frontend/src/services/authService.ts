@@ -158,10 +158,16 @@ export const authService = {
     };
   },
 
-  async signInWithPassword(email: string, password: string, expectedRole?: 'student' | 'ngo') {
+  async signInWithPassword(
+    email: string,
+    password: string,
+    expectedRole?: 'student' | 'ngo',
+    captchaToken?: string,
+  ) {
     const { data, error } = await supabase.auth.signInWithPassword({
       email: email.trim(),
       password,
+      options: captchaToken ? { captchaToken } : undefined,
     });
 
     if (error || !data.user || !data.session) {
@@ -175,7 +181,7 @@ export const authService = {
       throw new Error(
         expectedRole === 'student'
           ? 'This account is registered as an NGO Partner. Please sign in through the NGO Partner Portal.'
-          : 'This account is registered as a Student. Please sign in through the Student Portal.',
+          : 'This account is registered as a Developer. Please sign in through the Developer Portal.',
       );
     }
 
@@ -186,17 +192,35 @@ export const authService = {
     };
   },
 
-  async studentRegister(data: StudentRegistrationData): Promise<{
+  async studentRegister(
+    data: StudentRegistrationData,
+    captchaToken?: string,
+  ): Promise<{
     needsEmailVerification: boolean;
     session: Session | null;
   }> {
+    const acceptedAt = new Date().toISOString();
     const { data: signUpData, error } = await supabase.auth.signUp({
       email: data.email.trim(),
       password: data.password,
       options: {
         data: {
           display_name: data.fullName.trim(),
+          pending_role: 'student',
+          institution_name: data.institution.trim(),
+          degree: data.degree,
+          study_year: mapStudyYear(data.studyYear),
+          ...(data.acceptTerms
+            ? {
+                terms_accepted: true,
+                terms_accepted_at: acceptedAt,
+                terms_version: '2026-12-16',
+                privacy_accepted: true,
+                privacy_accepted_at: acceptedAt,
+              }
+            : {}),
         },
+        ...(captchaToken ? { captchaToken } : {}),
       },
     });
 
@@ -205,32 +229,43 @@ export const authService = {
     }
 
     if (signUpData.user && signUpData.session) {
-      await supabase.from('student_profiles').upsert(
-        {
-          user_id: signUpData.user.id,
-          institution_name: data.institution.trim(),
-          degree: data.degree,
-          study_year: mapStudyYear(data.studyYear),
-        },
-        { onConflict: 'user_id' },
-      );
+      await this.completePendingOnboarding(signUpData.user, { student: data });
       return { needsEmailVerification: false, session: signUpData.session };
     }
 
     return { needsEmailVerification: true, session: null };
   },
 
-  async ngoRegister(data: NgoRegistrationData): Promise<{
+  async ngoRegister(
+    data: NgoRegistrationData,
+    captchaToken?: string,
+  ): Promise<{
     needsEmailVerification: boolean;
     session: Session | null;
   }> {
+    const acceptedAt = new Date().toISOString();
     const { data: signUpData, error } = await supabase.auth.signUp({
       email: data.email.trim(),
       password: data.password,
       options: {
         data: {
           display_name: data.representativeName.trim(),
+          pending_role: 'ngo',
+          organization_name: data.organizationName.trim(),
+          registration_type: mapRegistrationType(data.registrationType),
+          registration_identifier: data.registrationNumber.trim(),
+          official_email: data.email.trim(),
+          ...(data.acceptTerms
+            ? {
+                terms_accepted: true,
+                terms_accepted_at: acceptedAt,
+                terms_version: '2026-12-16',
+                privacy_accepted: true,
+                privacy_accepted_at: acceptedAt,
+              }
+            : {}),
         },
+        ...(captchaToken ? { captchaToken } : {}),
       },
     });
 
@@ -239,31 +274,103 @@ export const authService = {
     }
 
     if (signUpData.user && signUpData.session) {
-      const { error: orgErr } = await supabase.rpc('create_organization', {
-        p_display_name: data.organizationName.trim(),
-        p_legal_name: data.organizationName.trim(),
-        p_registration_type: mapRegistrationType(data.registrationType),
-        p_registration_identifier: data.registrationNumber.trim(),
-        p_official_email: data.email.trim(),
-      });
-      if (orgErr) {
-        throw new Error(orgErr.message);
-      }
+      await this.completePendingOnboarding(signUpData.user, { ngo: data });
       return { needsEmailVerification: false, session: signUpData.session };
     }
 
     return { needsEmailVerification: true, session: null };
   },
 
-  async verifyEmailOtp(email: string, token: string) {
+  async completePendingOnboarding(
+    user: User,
+    fallback?: { student?: StudentRegistrationData | null; ngo?: NgoRegistrationData | null },
+  ) {
+    const meta = (user.user_metadata || {}) as Record<string, unknown>;
+    const pendingRole = meta.pending_role as string | undefined;
+
+    if (pendingRole === 'student' || fallback?.student) {
+      const institution =
+        (meta.institution_name as string | undefined) || fallback?.student?.institution?.trim();
+      const degree = (meta.degree as string | undefined) || fallback?.student?.degree;
+      const studyYear =
+        (meta.study_year as number | undefined) ??
+        (fallback?.student ? mapStudyYear(fallback.student.studyYear) : undefined);
+
+      if (institution) {
+        await supabase.from('student_profiles').upsert(
+          {
+            user_id: user.id,
+            institution_name: institution,
+            degree: degree || null,
+            study_year: studyYear ?? null,
+          },
+          { onConflict: 'user_id' },
+        );
+      }
+      return;
+    }
+
+    if (pendingRole === 'ngo' || fallback?.ngo) {
+      const { data: existingMembership } = await supabase
+        .from('organization_members')
+        .select('id')
+        .eq('user_id', user.id)
+        .limit(1)
+        .maybeSingle();
+
+      if (existingMembership?.id) return;
+
+      const orgName =
+        (meta.organization_name as string | undefined) || fallback?.ngo?.organizationName?.trim();
+      const regType =
+        (meta.registration_type as string | undefined) ||
+        (fallback?.ngo ? mapRegistrationType(fallback.ngo.registrationType) : 'other');
+      const regId =
+        (meta.registration_identifier as string | undefined) ||
+        fallback?.ngo?.registrationNumber?.trim();
+      const officialEmail =
+        (meta.official_email as string | undefined) || fallback?.ngo?.email?.trim() || user.email;
+
+      if (orgName && regId && officialEmail) {
+        const { error: orgErr } = await supabase.rpc('create_organization', {
+          p_display_name: orgName,
+          p_legal_name: orgName,
+          p_registration_type: regType,
+          p_registration_identifier: regId,
+          p_official_email: officialEmail,
+        });
+        if (orgErr) {
+          throw new Error(orgErr.message);
+        }
+      }
+    }
+  },
+
+  async verifyEmailOtp(
+    email: string,
+    token: string,
+    fallback?: { student?: StudentRegistrationData | null; ngo?: NgoRegistrationData | null },
+  ) {
     const { data, error } = await supabase.auth.verifyOtp({
       email: email.trim(),
       token: token.trim(),
       type: 'signup',
     });
     if (error) {
+      const msg = error.message.toLowerCase();
+      if (msg.includes('expired')) {
+        throw new Error('This verification code has expired. Please request a new code.');
+      }
+      if (msg.includes('invalid') || msg.includes('token')) {
+        throw new Error('Invalid or expired 6-digit verification code. Please check your inbox and try again.');
+      }
       throw new Error(error.message);
     }
+
+    if (data.user) {
+      await this.completePendingOnboarding(data.user, fallback);
+    }
+
     return data;
   },
 
@@ -277,11 +384,26 @@ export const authService = {
     }
   },
 
-  async requestPasswordReset(email: string) {
-    const { error } = await supabase.auth.resetPasswordForEmail(email.trim());
+  async requestPasswordReset(email: string, captchaToken?: string) {
+    const redirectTo =
+      typeof window !== 'undefined' ? `${window.location.origin}/reset-password` : undefined;
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+      redirectTo,
+      ...(captchaToken ? { captchaToken } : {}),
+    });
     if (error) {
       throw new Error(error.message);
     }
+  },
+
+  async updatePassword(newPassword: string) {
+    const { data, error } = await supabase.auth.updateUser({
+      password: newPassword,
+    });
+    if (error) {
+      throw new Error(error.message);
+    }
+    return data;
   },
 
   async logout() {

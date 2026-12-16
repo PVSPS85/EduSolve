@@ -24,6 +24,16 @@ import { callInternalAiService } from '../_shared/aiClient.ts';
 const FrontendRequestSchema = z.object({
   conversation_id: CommonSchemas.uuid,
   question: z.string().trim().max(1000).optional().nullable(),
+  shared_messages: z
+    .array(
+      z.object({
+        sender_role: z.enum(['student', 'ngo_representative']),
+        body: z.string().max(4000),
+        sent_at: z.string(),
+      }),
+    )
+    .max(50)
+    .optional(),
 });
 
 // Response validator matching FastAPI AiChatSummaryResponse
@@ -234,20 +244,36 @@ Deno.serve(async (req: Request) => {
       };
     }
 
-    // 5. Fetch recent messages (chronological, max 50, excluding soft-deleted)
+    // 5. Fetch recent messages (chronological, max 50, excluding soft-deleted & never reading E2EE ciphertext)
     const { data: rawMessages } = await supabase
       .from('messages')
-      .select('sender_id, body, message_type, created_at')
+      .select('sender_id, body, message_type, encryption_version, created_at')
       .eq('conversation_id', body.conversation_id)
       .is('deleted_at', null)
       .order('created_at', { ascending: false })
       .limit(50);
 
-    const recentMessages = (rawMessages ?? []).reverse().map((m) => ({
-      sender_role: m.sender_id === conv.student_id ? 'student' : 'ngo_representative',
-      body: m.body ?? `[${m.message_type}]`,
-      sent_at: m.created_at,
-    }));
+    const hasEncryptedMessages = (rawMessages ?? []).some((m) => Boolean(m.encryption_version));
+    if (hasEncryptedMessages && (!body.shared_messages || body.shared_messages.length === 0)) {
+      throw new AppError(
+        422,
+        'E2EE_PROTECTED',
+        'This conversation is end-to-end encrypted. Server-side AI summarization is disabled unless you explicitly choose to share decrypted context.',
+        requestId,
+      );
+    }
+
+    const recentMessages =
+      body.shared_messages && body.shared_messages.length > 0
+        ? body.shared_messages
+        : (rawMessages ?? [])
+            .filter((m) => !m.encryption_version)
+            .reverse()
+            .map((m) => ({
+              sender_role: m.sender_id === conv.student_id ? 'student' : 'ngo_representative',
+              body: m.body ?? `[${m.message_type}]`,
+              sent_at: m.created_at,
+            }));
 
     // 6. Build the exact AiChatSummaryRequest payload
     const aiPayload = {
@@ -275,7 +301,7 @@ Deno.serve(async (req: Request) => {
       endpoint: '/internal/v1/chat-summary',
       payload: aiPayload,
       requestId,
-      timeoutMs: 30000,
+      timeoutMs: 60000,
       validateResponse: validateAiChatSummaryResponse,
     });
 

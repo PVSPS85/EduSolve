@@ -8,25 +8,18 @@ This directory contains the complete database module for the EduSolve platform: 
 
 ```text
 database/
-├── README.md                                          # Database architecture and operational documentation
-├── migrations/                                        # Versioned, sequential SQL schema migrations
-│   ├── 202610290001_initial_schema.sql                # Baseline schema (35 tables, 23 enums, RLS, Storage)
-│   ├── 202611280001_security_hardening.sql            # Additive hardening (AI evidence levels, shared visibility, team caps)
-│   └── 202611280002_invitation_capacity_enforcement.sql # Invitation approval team capacity enforcement & locking
-├── seeds/                                             # Reproducible development and test fixtures
+├── README.md                                          # Database operational documentation
+├── seeds/                                             # Reproducible development, demo, and reset fixtures
 │   ├── 01_users_and_profiles.sql                      # Demo student and NGO member profiles
 │   ├── 02_organizations.sql                           # Verified NGO and private registration records
 │   ├── 03_projects.sql                                # Published community project and student applications
-│   └── 04_workspace_demo.sql                          # Provisioned workspace, tasks, progress updates, and invites
-├── functions/                                         # Procedural reference definitions
-│   ├── rpcs/                                          # Transactional client RPCs (assign, submit, review, etc.)
-│   └── triggers/                                      # System trigger functions (handle_new_auth_user, set_updated_at)
-├── tests/                                             # Target directory for pgTAP automated RLS test suites (Phase DB-3)
-└── docs/                                              # Technical specifications and mapping guides
-    ├── DATABASE_SCHEMA.md                             # Architecture overview, ER diagram, and migration sequence
-    ├── ENTITY_DICTIONARY.md                           # Column definitions, constraints, and keys for all 35 tables
-    ├── RLS_SECURITY_GUIDELINES.md                     # Row Level Security isolation rules, team capacity & storage
-    └── API_CONTRACT_MAPPING.md                        # Frontend & AI schema mapping reference
+│   ├── 04_workspace_demo.sql                          # Provisioned workspace, tasks, progress updates, and invites
+│   ├── seed_presentation_demo.mjs                     # Presentation demo dataset seeder
+│   └── reset_presentation_demo.mjs                    # Presentation demo dataset resetter
+└── tests/                                             # SQL smoke tests
+
+Authoritative migrations: `supabase/migrations/`
+Reference docs: `docs/database-reference/` (DATABASE_SCHEMA.md, ENTITY_DICTIONARY.md, RLS_SECURITY_GUIDELINES.md, API_CONTRACT_MAPPING.md)
 ```
 
 ---
@@ -40,10 +33,12 @@ Migrations must be executed in timestamp sequence against a local Supabase Postg
 supabase migration up
 ```
 
-Or via direct SQL execution in sequence:
-1. `database/migrations/202610290001_initial_schema.sql`
-2. `database/migrations/202611280001_security_hardening.sql`
-3. `database/migrations/202611280002_invitation_capacity_enforcement.sql`
+Or via direct SQL execution in sequence from `supabase/migrations/`:
+1. `supabase/migrations/202610290001_initial_schema.sql`
+2. `supabase/migrations/202611280001_security_hardening.sql`
+3. `supabase/migrations/202611280002_invitation_capacity_enforcement.sql`
+4. `supabase/migrations/202612050001_fix_submit_project_application_conversation_id.sql`
+5. `supabase/migrations/202612050002_fix_assign_project_to_student_workspace_id.sql`
 
 ---
 

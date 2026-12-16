@@ -1,9 +1,16 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-import { RouterProvider } from 'react-router';
+import { createBrowserRouter, RouterProvider } from 'react-router';
+import App from './App';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
-import { router } from './router';
 import './index.css';
+
+const router = createBrowserRouter([
+  {
+    path: '*',
+    Component: App,
+  },
+]);
 
 function DemoDataBadge() {
   const { user } = useAuth();

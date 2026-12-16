@@ -49,11 +49,30 @@ export interface AiProjectRecommendationsResponse {
 export interface AiProblemStructureResponse {
   suggested_title: string;
   short_description: string;
+  problem_statement_refined: string;
+  expected_solution: string;
+  technical_approach: string;
   objectives: string[];
   required_skills: string[];
+  recommended_roles: string[];
+  suggested_team_size_min: number;
+  suggested_team_size_max: number;
+  estimated_duration_weeks: number;
+  estimated_weekly_hours: number;
+  deadline_feasibility: 'feasible' | 'tight' | 'infeasible' | 'unspecified';
+  deadline_feasibility_notes: string;
+  recommended_work_mode: 'remote' | 'hybrid' | 'onsite';
+  work_mode_rationale: string;
+  intended_beneficiaries: string;
+  target_population: string;
+  expected_social_impact: string;
   deliverables: string[];
+  milestones: string[];
+  completion_criteria: string[];
   constraints_to_clarify: string[];
   risks: string[];
+  recommendation_rationale: string;
+  assumptions_and_uncertainties: string[];
   disclaimer: string;
 }
 
@@ -81,15 +100,32 @@ export const aiService = {
   async summarizeChat(
     conversationId: string,
     question?: string | null,
+    sharedMessages?: Array<{
+      sender_role: 'student' | 'ngo_representative';
+      body: string;
+      sent_at: string;
+    }>,
   ): Promise<AiChatSummaryResponse> {
     try {
       const data = await invokeEdgeFunction<
         AiChatSummaryResponse,
-        { conversation_id: string; question?: string | null }
+        {
+          conversation_id: string;
+          question?: string | null;
+          shared_messages?: Array<{
+            sender_role: 'student' | 'ngo_representative';
+            body: string;
+            sent_at: string;
+          }>;
+        }
       >(
         'ai-chat-summary',
-        { conversation_id: conversationId, question: question ?? null },
-        { timeoutMs: 45000 },
+        {
+          conversation_id: conversationId,
+          question: question ?? null,
+          ...(sharedMessages && sharedMessages.length > 0 ? { shared_messages: sharedMessages } : {}),
+        },
+        { timeoutMs: 65000 },
       );
 
       if (!data || typeof data.summary !== 'string' || !data.summary.trim()) {
@@ -122,7 +158,7 @@ export const aiService = {
       >(
         'ai-student-profile-summary',
         { student_id: studentId, target_project_id: targetProjectId ?? null },
-        { timeoutMs: 45000 },
+        { timeoutMs: 65000 },
       );
 
       if (!data || typeof data.profile_summary !== 'string' || !data.profile_summary.trim()) {
@@ -157,7 +193,7 @@ export const aiService = {
       >(
         'ai-ngo-profile-summary',
         { organization_id: organizationId, student_interests: studentInterests ?? null },
-        { timeoutMs: 45000 },
+        { timeoutMs: 65000 },
       );
 
       if (
@@ -216,14 +252,28 @@ export const aiService = {
   async structureProblem(
     organizationId: string,
     problemStatement: string,
+    options?: {
+      desiredCompletionDate?: string;
+      additionalContext?: string;
+    },
   ): Promise<AiProblemStructureResponse> {
     try {
       const data = await invokeEdgeFunction<
         AiProblemStructureResponse,
-        { organization_id: string; problem_statement: string }
+        {
+          organization_id: string;
+          problem_statement: string;
+          desired_completion_date?: string | null;
+          additional_context?: string | null;
+        }
       >(
         'ai-problem-structure',
-        { organization_id: organizationId, problem_statement: problemStatement.trim() },
+        {
+          organization_id: organizationId,
+          problem_statement: problemStatement.trim(),
+          desired_completion_date: options?.desiredCompletionDate?.trim() || null,
+          additional_context: options?.additionalContext?.trim() || null,
+        },
         { timeoutMs: 135000 },
       );
 
@@ -235,11 +285,53 @@ export const aiService = {
         suggested_title: data.suggested_title,
         short_description:
           typeof data.short_description === 'string' ? data.short_description : '',
+        problem_statement_refined:
+          typeof data.problem_statement_refined === 'string' ? data.problem_statement_refined : '',
+        expected_solution:
+          typeof data.expected_solution === 'string' ? data.expected_solution : '',
+        technical_approach:
+          typeof data.technical_approach === 'string' ? data.technical_approach : '',
         objectives: ensureStringArray(data.objectives),
         required_skills: ensureStringArray(data.required_skills),
+        recommended_roles: ensureStringArray(data.recommended_roles),
+        suggested_team_size_min:
+          typeof data.suggested_team_size_min === 'number' ? data.suggested_team_size_min : 2,
+        suggested_team_size_max:
+          typeof data.suggested_team_size_max === 'number' ? data.suggested_team_size_max : 4,
+        estimated_duration_weeks:
+          typeof data.estimated_duration_weeks === 'number' ? data.estimated_duration_weeks : 6,
+        estimated_weekly_hours:
+          typeof data.estimated_weekly_hours === 'number' ? data.estimated_weekly_hours : 5,
+        deadline_feasibility:
+          data.deadline_feasibility === 'feasible' ||
+          data.deadline_feasibility === 'tight' ||
+          data.deadline_feasibility === 'infeasible'
+            ? data.deadline_feasibility
+            : 'unspecified',
+        deadline_feasibility_notes:
+          typeof data.deadline_feasibility_notes === 'string' ? data.deadline_feasibility_notes : '',
+        recommended_work_mode:
+          data.recommended_work_mode === 'remote' ||
+          data.recommended_work_mode === 'hybrid' ||
+          data.recommended_work_mode === 'onsite'
+            ? data.recommended_work_mode
+            : 'remote',
+        work_mode_rationale:
+          typeof data.work_mode_rationale === 'string' ? data.work_mode_rationale : '',
+        intended_beneficiaries:
+          typeof data.intended_beneficiaries === 'string' ? data.intended_beneficiaries : '',
+        target_population:
+          typeof data.target_population === 'string' ? data.target_population : '',
+        expected_social_impact:
+          typeof data.expected_social_impact === 'string' ? data.expected_social_impact : '',
         deliverables: ensureStringArray(data.deliverables),
+        milestones: ensureStringArray(data.milestones),
+        completion_criteria: ensureStringArray(data.completion_criteria),
         constraints_to_clarify: ensureStringArray(data.constraints_to_clarify),
         risks: ensureStringArray(data.risks),
+        recommendation_rationale:
+          typeof data.recommendation_rationale === 'string' ? data.recommendation_rationale : '',
+        assumptions_and_uncertainties: ensureStringArray(data.assumptions_and_uncertainties),
         disclaimer:
           typeof data.disclaimer === 'string'
             ? data.disclaimer

@@ -69,10 +69,16 @@ Deno.serve(async (req: Request) => {
       throw new AppError(403, 'FORBIDDEN', 'You do not have permission to start a conversation for this project.');
     }
 
-    // 3. For direct conversations, check mutual user blocks
+    // 3. For direct conversations, prevent self-messaging and check mutual user blocks
     if (body.type === 'direct' && body.student_id) {
+      if (isOrgMember && body.student_id === caller.id) {
+        throw new AppError(400, 'BAD_REQUEST', 'You cannot start a direct conversation with your own account.');
+      }
       // Find primary organization contact (project creator or first active owner/manager)
       const targetUserId = isOrgMember ? body.student_id : project.created_by;
+      if (targetUserId === caller.id) {
+        throw new AppError(400, 'BAD_REQUEST', 'You cannot start a direct conversation with your own account.');
+      }
 
       const { data: block } = await supabase
         .from('user_blocks')
@@ -84,8 +90,9 @@ Deno.serve(async (req: Request) => {
         throw new AppError(403, 'FORBIDDEN', 'Communication is unavailable between these users due to an active block.');
       }
 
-      // Check if direct conversation already exists
-      const { data: existingConv } = await supabase
+      // Check if direct conversation already exists (via service role after caller authorization above)
+      const adminClient = createServiceRoleClient();
+      const { data: existingConv } = await adminClient
         .from('conversations')
         .select('id, type, project_id, organization_id, student_id, created_at')
         .eq('type', 'direct')
@@ -95,11 +102,18 @@ Deno.serve(async (req: Request) => {
         .maybeSingle();
 
       if (existingConv) {
+        await adminClient.from('conversation_members').upsert(
+          [
+            { conversation_id: existingConv.id, user_id: body.student_id, status: 'active' },
+            { conversation_id: existingConv.id, user_id: caller.id, status: 'active' },
+            { conversation_id: existingConv.id, user_id: project.created_by, status: 'active' },
+          ],
+          { onConflict: 'conversation_id,user_id' },
+        );
         return createSuccessResponse(req, { conversation: existingConv });
       }
 
       // Create new direct conversation via service-role client after explicit authorization
-      const adminClient = createServiceRoleClient();
       const { data: newConv, error: convErr } = await adminClient
         .from('conversations')
         .insert({

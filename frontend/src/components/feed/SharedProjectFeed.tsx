@@ -5,7 +5,7 @@ import { aiService, AiProjectRecommendationsResponse } from '../../services/aiSe
 import { useAuth } from '../../contexts/AuthContext';
 import FeedHeader from './FeedHeader';
 import FeedPost from './FeedPost';
-import FeedFilters, { FeedFilterState } from './FeedFilters';
+import FeedFilters from './FeedFilters';
 import QuickApplyModal from './QuickApplyModal';
 import ApplicationsModal from './ApplicationsModal';
 import Modal from '../ui/Modal';
@@ -21,11 +21,14 @@ import {
   Users,
   Building2,
   User,
-} from '../icons';
+} from "../ui/icons";
 
 export interface SharedProjectFeedProps {
   userRole: 'student' | 'ngo';
   projects?: Project[];
+  totalCount?: number;
+  searchQuery?: string;
+  onSearchChange?: (query: string) => void;
   isLoading?: boolean;
   error?: string | null;
   onRetry?: () => void;
@@ -50,6 +53,7 @@ export interface SharedProjectFeedProps {
   onWorkspaceAssigned?: () => void;
   onApplicationSubmitted: (submission: ApplicationSubmission) => void;
   onNavigatePostProblem?: () => void;
+  onNavigateMyProjects?: () => void;
   onNavigateStudentProfile?: () => void;
   onSelectNgoProfile?: (orgName: string, orgId?: string) => void;
   onNavigateMessages?: () => void;
@@ -59,6 +63,9 @@ export interface SharedProjectFeedProps {
 export default function SharedProjectFeed({
   userRole,
   projects = SAMPLE_PROJECTS,
+  totalCount,
+  searchQuery,
+  onSearchChange,
   isLoading = false,
   error = null,
   onRetry,
@@ -83,27 +90,21 @@ export default function SharedProjectFeed({
   onWorkspaceAssigned,
   onApplicationSubmitted,
   onNavigatePostProblem,
+  onNavigateMyProjects,
   onNavigateStudentProfile,
   onSelectNgoProfile,
   onNavigateMessages,
   onNavigateWorkspaces,
 }: SharedProjectFeedProps) {
-  // Filter state
-  const [filters, setFilters] = useState<FeedFilterState>({
-    searchQuery: '',
-    selectedCategory: 'All',
-    selectedSkill: 'All',
-    selectedWorkMode: 'All',
-    selectedDuration: 'all',
-    sortBy: 'newest',
-    showSavedOnly: false,
-    showVerifiedOnly: true,
-  });
-
-  // Dismissed (Not Interested) posts state
-  const [localDismissedIds, setLocalDismissedIds] = useState<string[]>([]);
-  const [lastDismissedId, setLastDismissedId] = useState<string | null>(null);
-  const effectiveDismissedIds = dismissedProjectIds ?? localDismissedIds;
+  const [localSearchQuery, setLocalSearchQuery] = useState('');
+  const effectiveSearchQuery = searchQuery ?? localSearchQuery;
+  const handleSearchChange = (q: string) => {
+    if (onSearchChange) {
+      onSearchChange(q);
+    } else {
+      setLocalSearchQuery(q);
+    }
+  };
 
   // Modals state
   const [applyProject, setApplyProject] = useState<Project | null>(null);
@@ -115,8 +116,12 @@ export default function SharedProjectFeed({
   const [aiRecsLoading, setAiRecsLoading] = useState(false);
   const [aiRecsError, setAiRecsError] = useState<string | null>(null);
 
-  const { role: authRole, isLoading: authLoading } = useAuth();
+  const { role: authRole, displayName, profile, organization, isLoading: authLoading } = useAuth();
   const isStudent = userRole === 'student';
+  const developerLabel = [displayName || 'Professional', profile?.institution_name]
+    .filter(Boolean)
+    .join(' · ');
+  const orgLabel = organization?.display_name || displayName || 'Community Organization';
 
   const loadRecommendations = useCallback(async () => {
     if (!isAuthenticated || !isStudent || authLoading || authRole !== 'student') return;
@@ -142,115 +147,14 @@ export default function SharedProjectFeed({
     }
   }, [isAuthenticated, isStudent, authLoading, authRole, loadRecommendations]);
 
-  // Extract all unique skills across projects
-  const allAvailableSkills = useMemo(() => {
-    const skillsSet = new Set<string>();
-    projects.forEach((project) => {
-      project.skills?.forEach((skill) => skillsSet.add(skill));
-    });
-    return Array.from(skillsSet).sort();
-  }, [projects]);
-
-  // Filter and sort projects
-  const filteredProjects = useMemo(() => {
-    const filtered = projects.filter((project) => {
-      if (!project.postingApproved) {
-        return false;
-      }
-
-      if (filters.showVerifiedOnly && !project.isVerified) {
-        return false;
-      }
-      // Exclude dismissed posts
-      if (effectiveDismissedIds.includes(project.id)) {
-        return false;
-      }
-
-      // Filter by saved only
-      if (filters.showSavedOnly && !savedProjectIds.includes(project.id)) {
-        return false;
-      }
-
-      // Filter by category
-      if (filters.selectedCategory !== 'All' && project.category !== filters.selectedCategory) {
-        return false;
-      }
-
-      // Filter by skill
-      if (filters.selectedSkill !== 'All' && !project.skills.includes(filters.selectedSkill)) {
-        return false;
-      }
-
-      // Filter by work mode
-      if (filters.selectedWorkMode !== 'All' && project.workMode !== filters.selectedWorkMode) {
-        return false;
-      }
-
-      // Filter by duration
-      if (filters.selectedDuration === '1-4' && project.durationWeeks > 4) {
-        return false;
-      }
-      if (filters.selectedDuration === '5-8' && (project.durationWeeks < 5 || project.durationWeeks > 8)) {
-        return false;
-      }
-
-      // Search query (title, skill, organization, description)
-      if (filters.searchQuery.trim()) {
-        const query = filters.searchQuery.toLowerCase();
-        const matchesTitle = project.title.toLowerCase().includes(query);
-        const matchesOrg = project.organization.toLowerCase().includes(query);
-        const matchesSkill = project.skills.some((s) => s.toLowerCase().includes(query));
-        const matchesDesc = project.description.toLowerCase().includes(query);
-        if (!matchesTitle && !matchesOrg && !matchesSkill && !matchesDesc) {
-          return false;
-        }
-      }
-
-      return true;
-    });
-
-    if (filters.sortBy === 'duration-asc') {
-      return [...filtered].sort((a, b) => a.durationWeeks - b.durationWeeks);
+  const displayedProjects = useMemo(() => {
+    if (onSearchChange) {
+      return projects;
     }
-    return filtered;
-  }, [projects, filters, effectiveDismissedIds, savedProjectIds]);
-
-  const handleDismiss = (projectId: string) => {
-    if (onDismissProject) {
-      onDismissProject(projectId);
-    } else {
-      setLocalDismissedIds((prev) => [...prev, projectId]);
-    }
-    setLastDismissedId(projectId);
-  };
-
-  const handleUndoDismiss = () => {
-    if (lastDismissedId) {
-      if (onUndoDismissProject) {
-        onUndoDismissProject(lastDismissedId);
-      } else {
-        setLocalDismissedIds((prev) => prev.filter((id) => id !== lastDismissedId));
-      }
-      setLastDismissedId(null);
-    }
-  };
-
-  const handleFilterChange = (newFilters: Partial<FeedFilterState>) => {
-    setFilters((prev) => ({ ...prev, ...newFilters }));
-  };
-
-  const handleResetFilters = () => {
-    setFilters({
-      searchQuery: '',
-      selectedCategory: 'All',
-      selectedSkill: 'All',
-      selectedWorkMode: 'All',
-      selectedDuration: 'all',
-      sortBy: 'newest',
-      showSavedOnly: false,
-      showVerifiedOnly: true,
-    });
-  };
+    const q = effectiveSearchQuery.trim().toLowerCase();
+    if (!q) return projects;
+    return projects.filter((p) => p.organization.toLowerCase().includes(q));
+  }, [projects, effectiveSearchQuery, onSearchChange]);
 
   return (
     <div className="min-h-screen bg-[#FAF9F6] text-[#183047] flex flex-col justify-between selection:bg-[#EDD7AE] selection:text-[#14334A]">
@@ -277,20 +181,21 @@ export default function SharedProjectFeed({
           }
         }}
         onOpenWorkspaces={() => onNavigateWorkspaces?.()}
-        onOpenMyProjects={() =>
-          setFilters((prev) => ({
-            ...prev,
-            searchQuery: 'Horizon Community Services',
-          }))
-        }
-        onOpenSaved={() => setFilters((prev) => ({ ...prev, showSavedOnly: !prev.showSavedOnly }))}
+        onOpenMyProjects={() => {
+          if (onNavigateMyProjects) {
+            onNavigateMyProjects();
+          } else {
+            handleSearchChange(organization?.display_name || '');
+          }
+        }}
+        onOpenSaved={() => {}}
         onOpenProfile={() => {
           if (!isAuthenticated) {
             onRequireStudentSignIn();
           } else if (isStudent) {
             onNavigateStudentProfile?.();
-          } else {
-            onSelectNgoProfile?.('Horizon Community Services');
+          } else if (organization?.display_name) {
+            onSelectNgoProfile?.(organization.display_name);
           }
         }}
         onPostProblem={() => {
@@ -300,7 +205,7 @@ export default function SharedProjectFeed({
         }}
         savedCount={savedProjectIds.length}
         applicationsCount={applications.length}
-        isSavedFilterActive={filters.showSavedOnly}
+        isSavedFilterActive={false}
       />
 
       {/* Main Feed Content Container */}
@@ -317,39 +222,17 @@ export default function SharedProjectFeed({
                 {!isAuthenticated
                   ? 'Browsing Public Community Projects'
                   : isStudent
-                  ? 'Viewing as Student Volunteer (Alex Chen · Stanford University)'
-                  : 'Viewing as Verified NGO Coordinator (Horizon Community Services)'}
+                  ? `Signed in as ${developerLabel}`
+                  : `Signed in as ${orgLabel}`}
               </span>
               <span className="text-[#64748B]">
                 {!isAuthenticated
-                  ? 'Explore approved public listings. Student sign-in is required before submitting an application.'
+                  ? 'Explore approved public listings. Professional sign-in is required before submitting an application.'
                   : isStudent
                   ? 'Explore community problem briefs, save bookmarks, dismiss irrelevant challenges, and apply.'
                   : 'Manage your organization’s briefs, review applicants, and publish new problem briefs.'}
               </span>
             </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            {!isStudent && canPostProblems && onNavigatePostProblem && (
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={onNavigatePostProblem}
-                className="text-xs"
-              >
-                + Post a Problem
-              </Button>
-            )}
-
-            {isAuthenticated && (
-              <button
-                onClick={onToggleRole}
-                className="text-xs font-semibold text-[#14334A] bg-[#FAF9F6] hover:bg-[#EBF4F5] border border-[#E5E7EB] hover:border-[#70A1A8] py-1.5 px-3 rounded-xl transition-all cursor-pointer shrink-0"
-              >
-                Switch to {isStudent ? 'NGO View' : 'Student View'}
-              </button>
-            )}
           </div>
         </div>
 
@@ -358,42 +241,8 @@ export default function SharedProjectFeed({
           
           {/* Central Feed Column (8 cols on desktop, max-w-2xl centered) */}
           <div className="lg:col-span-8 space-y-6">
-            
-            {/* Last Dismissed Undo Toast */}
-            {lastDismissedId && (
-              <div className="bg-[#14334A] text-white rounded-2xl p-3.5 px-4 flex items-center justify-between gap-3 text-xs shadow-md animate-fadeIn">
-                <span className="flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-[#EDD7AE]" />
-                  <span>Project brief hidden from your feed.</span>
-                </span>
-                <button
-                  onClick={handleUndoDismiss}
-                  className="font-bold text-[#EDD7AE] hover:underline flex items-center gap-1 cursor-pointer"
-                >
-                  <Undo2 size={13} />
-                  <span>Undo</span>
-                </button>
-              </div>
-            )}
-
-            {/* Filter Active Notification on top of feed */}
-            {filters.showSavedOnly && (
-              <div className="bg-[#FAF3E5] border border-[#EDD7AE] rounded-2xl p-3.5 px-4 flex items-center justify-between text-xs text-[#836527]">
-                <span className="flex items-center gap-2 font-semibold">
-                  <Bookmark size={15} />
-                  <span>Showing Bookmarked Projects Only ({savedProjectIds.length})</span>
-                </span>
-                <button
-                  onClick={() => setFilters((prev) => ({ ...prev, showSavedOnly: false }))}
-                  className="font-bold underline cursor-pointer text-[#14334A]"
-                >
-                  Show all projects
-                </button>
-              </div>
-            )}
-
-            {/* Substantial Instagram-Style Vertical Posts List */}
-            {isLoading && projects.length === 0 ? (
+            {/* Project Briefs List */}
+            {isLoading && displayedProjects.length === 0 ? (
               <div className="bg-white rounded-3xl border border-[#E5E7EB] p-12 text-center space-y-3 shadow-xs">
                 <div className="w-8 h-8 border-2 border-[#14334A]/20 border-t-[#14334A] rounded-full animate-spin mx-auto" />
                 <p className="text-sm text-[#64748B]">Loading community problem briefs...</p>
@@ -407,26 +256,14 @@ export default function SharedProjectFeed({
                   </Button>
                 )}
               </div>
-            ) : filteredProjects.length > 0 ? (
-              <div className="space-y-8">
-                {filteredProjects.map((project) => (
+            ) : displayedProjects.length > 0 ? (
+              <div className="space-y-4">
+                {displayedProjects.map((project) => (
                   <FeedPost
                     key={project.id}
                     project={project}
                     userRole={userRole}
-                    isSaved={savedProjectIds.includes(project.id)}
-                    onToggleSave={onToggleSave}
-                    onDismiss={handleDismiss}
                     onSelectProject={onSelectProject}
-                    onApply={(p) => {
-                      if (!isAuthenticated) {
-                        onRequireStudentSignIn();
-                        return;
-                      }
-                      setApplyProject(p);
-                    }}
-                    onManageOwnBrief={(p) => setManageBriefProject(p)}
-                    onViewApplicants={() => setApplicationsModalOpen(true)}
                     onSelectNgoProfile={(orgName) =>
                       onSelectNgoProfile?.(orgName, project.organizationId)
                     }
@@ -448,45 +285,49 @@ export default function SharedProjectFeed({
                 )}
               </div>
             ) : (
-              /* Empty Filter State */
+              /* Empty Search State */
               <div className="bg-white rounded-3xl border border-[#E5E7EB] p-10 text-center space-y-4 shadow-xs">
                 <div className="w-14 h-14 rounded-2xl bg-[#FAF9F6] border border-[#E5E7EB] text-[#94A3B8] flex items-center justify-center mx-auto">
                   <Compass size={26} />
                 </div>
                 <h3 className="font-extrabold text-base sm:text-lg text-[#14334A]">
-                  No Community Briefs Match These Filters
+                  {effectiveSearchQuery.trim()
+                    ? `No Projects Found for "${effectiveSearchQuery.trim()}"`
+                    : 'No Published Projects Available'}
                 </h3>
                 <p className="text-xs sm:text-sm text-[#64748B] max-w-md mx-auto leading-relaxed">
-                  Try broadening your search keywords or resetting category and skill filters to see more active community challenges.
+                  {effectiveSearchQuery.trim()
+                    ? 'Try a different organization name or clear your search to view all published problem briefs.'
+                    : 'Check back soon as organizations publish new community problem briefs.'}
                 </p>
-                <Button variant="primary" size="sm" onClick={handleResetFilters} className="mt-2">
-                  Reset All Filters
-                </Button>
+                {effectiveSearchQuery.trim() && (
+                  <Button variant="primary" size="sm" onClick={() => handleSearchChange('')} className="mt-2">
+                    Clear Search
+                  </Button>
+                )}
               </div>
             )}
 
             {/* End of Feed Indicator */}
-            {filteredProjects.length > 0 && (
-              <div className="text-center py-6 text-xs text-[#94A3B8]">
-                <span>You are up to date with verified community problem briefs.</span>
+            {displayedProjects.length > 0 && !hasMore && (
+              <div className="text-center py-4 text-xs text-[#94A3B8]">
+                <span>Showing all {displayedProjects.length} matching community briefs.</span>
               </div>
             )}
 
           </div>
 
-          {/* Right Sidebar Filters & Community Highlights (4 cols on desktop) */}
+          {/* Right Sidebar Search & Recommendations (4 cols on desktop) */}
           <div className="lg:col-span-4 sticky top-24 space-y-6">
-            
-            {/* Reactive Filter Panel */}
             <FeedFilters
-              filters={filters}
-              onFilterChange={handleFilterChange}
-              onResetFilters={handleResetFilters}
-              availableSkills={allAvailableSkills}
-              totalResults={filteredProjects.length}
+              searchQuery={effectiveSearchQuery}
+              onSearchChange={handleSearchChange}
+              shownCount={displayedProjects.length}
+              totalCount={totalCount ?? displayedProjects.length}
+              isSearching={isLoading}
             />
 
-            {/* AI Recommended Projects Card (Authenticated Students) */}
+            {/* AI Recommended Projects Card (Authenticated Developers) */}
             {isAuthenticated && isStudent && (
               <div className="bg-white rounded-2xl border border-[#EDD7AE] p-5 shadow-xs text-left space-y-3">
                 <div className="flex items-center justify-between gap-2">
@@ -558,7 +399,7 @@ export default function SharedProjectFeed({
                   </div>
                 ) : (
                   <p className="text-xs text-[#94A3B8]">
-                    Add skills to your student profile to receive personalized project matches.
+                    Add skills to your professional profile to receive personalized project matches.
                   </p>
                 )}
               </div>
@@ -573,11 +414,11 @@ export default function SharedProjectFeed({
                 </h4>
               </div>
               <p className="text-xs text-[#64748B] leading-relaxed">
-                Every project shown is submitted by a registered non-profit and independently reviewed to verify that the time commitment is achievable for student volunteers without replacing paid labor.
+                Every project shown is submitted by a registered non-profit and independently reviewed to verify that the time commitment is achievable for professionals without replacing paid labor.
               </p>
               <div className="pt-2 border-t border-[#F1F5F9] flex items-center justify-between text-[11px] text-[#836527]">
                 <span className="font-semibold">Independent Verification</span>
-                <span>Zero Student Fees</span>
+                <span>Zero Professional Fees</span>
               </div>
             </div>
 
@@ -643,7 +484,7 @@ export default function SharedProjectFeed({
               </div>
               <div className="flex justify-between">
                 <span>Applications Received:</span>
-                <span className="text-[#14334A] font-bold">2 Student Inquiries</span>
+                <span className="text-[#14334A] font-bold">2 Professional Inquiries</span>
               </div>
               <div className="flex justify-between">
                 <span>Sprint Cohort:</span>

@@ -7,8 +7,8 @@ import {
 } from '../../services/applicationService';
 import Modal from '../ui/Modal';
 import Button from '../ui/Button';
-import AlertBanner from '../auth/AlertBanner';
-import { CheckCircle2, ArrowRight, MessageSquare, Briefcase, FileText, Check, Sparkles } from '../icons';
+import AlertBanner from "../ui/AlertBanner";
+import { CheckCircle2, ArrowRight, MessageSquare, Briefcase, FileText, Check, Sparkles } from "../ui/icons";
 
 export interface QuickApplyModalProps {
   isOpen: boolean;
@@ -102,7 +102,7 @@ export default function QuickApplyModal({
         projectTitle: project.title,
         organization: project.organization,
         studentId: user?.id,
-        studentName: displayName || 'Student Volunteer',
+        studentName: displayName || 'Professional Volunteer',
         studentEmail: user?.email || '',
         introMessage: introMessage.trim(),
         selectedSkills,
@@ -204,10 +204,10 @@ export default function QuickApplyModal({
           <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
             {errors.submit && <AlertBanner type="error" message={errors.submit} />}
 
-            {/* Student Profile Quick Identification */}
+            {/* Developer Profile Quick Identification */}
             <div className="flex items-center justify-between text-xs text-[#64748B] pb-2 border-b border-[#F1F5F9]">
               <span>
-                Applying as <strong className="text-[#14334A]">{displayName || 'Student Volunteer'}</strong>
+                Applying as <strong className="text-[#14334A]">{displayName || 'Professional Volunteer'}</strong>
                 {profile?.degree ? ` (${profile.degree})` : ''}
               </span>
               <span className="text-[#16A34A] font-semibold flex items-center gap-1">

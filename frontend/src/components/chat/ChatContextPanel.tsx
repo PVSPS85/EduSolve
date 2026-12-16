@@ -17,7 +17,7 @@ import {
   MapPin,
   Sparkles,
   Flag,
-} from '../icons';
+} from "../ui/icons";
 
 export interface ChatContextPanelProps {
   conversation: Conversation;
@@ -98,7 +98,7 @@ export default function ChatContextPanel({
               </div>
               <div className="flex items-center gap-2">
                 <ShieldCheck size={13} className="text-[#16A34A]" />
-                <span className="text-[#16A34A] font-medium">Zero Student Expenses Policy</span>
+                <span className="text-[#16A34A] font-medium">Zero Professional Expenses Policy</span>
               </div>
             </div>
           </div>

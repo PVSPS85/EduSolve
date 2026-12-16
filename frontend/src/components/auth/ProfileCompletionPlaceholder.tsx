@@ -1,7 +1,7 @@
 import React from 'react';
 import AuthLayout from './AuthLayout';
 import Button from '../ui/Button';
-import { CheckCircle2, GraduationCap, ArrowRight, Sparkles, FolderKanban, Award, Clock } from '../icons';
+import { CheckCircle2, GraduationCap, ArrowRight, Sparkles, FolderKanban, Award, Clock } from "../ui/icons";
 
 export interface ProfileCompletionPlaceholderProps {
   studentName?: string;
@@ -10,7 +10,7 @@ export interface ProfileCompletionPlaceholderProps {
 }
 
 export default function ProfileCompletionPlaceholder({
-  studentName = 'Student Volunteer',
+  studentName = 'Professional Volunteer',
   onNavigateHome,
   onNavigateLogin,
 }: ProfileCompletionPlaceholderProps) {
@@ -28,7 +28,7 @@ export default function ProfileCompletionPlaceholder({
       desc: 'Specify flexible hours (approx. 4-6 hrs/week) to align with non-profit project timelines.',
     },
     {
-      title: 'Student ID Verification & Academic Credit',
+      title: 'Professional ID Verification & Academic Credit',
       desc: 'Upload college verification credentials for portfolio transcript certification.',
     },
   ];
@@ -90,7 +90,7 @@ export default function ProfileCompletionPlaceholder({
             rightIcon={<ArrowRight size={15} />}
             className="justify-center py-3"
           >
-            Go to Student Sign In
+            Go to Professional Sign In
           </Button>
 
           <Button

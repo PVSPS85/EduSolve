@@ -2,7 +2,6 @@ import React from 'react';
 import { WorkspaceProject } from '../../types';
 import Button from '../ui/Button';
 import {
-  ArrowLeft,
   Building2,
   CheckCircle2,
   Clock,
@@ -10,9 +9,10 @@ import {
   MessageSquare,
   User,
   Users,
-} from '../icons';
+} from "../ui/icons";
 
 interface MyWorkspacesPageProps {
+  hideHeader?: boolean;
   userRole: 'student' | 'ngo';
   workspaces: WorkspaceProject[];
   isLoading?: boolean;
@@ -25,6 +25,7 @@ interface MyWorkspacesPageProps {
 }
 
 export default function MyWorkspacesPage({
+  hideHeader = false,
   userRole,
   workspaces,
   isLoading = false,
@@ -39,6 +40,7 @@ export default function MyWorkspacesPage({
 
   return (
     <div className="min-h-screen bg-[#FAF9F6] text-[#183047]">
+      {!hideHeader && (
       <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-[#E5E7EB] shadow-2xs">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-18 flex items-center justify-between gap-4">
           <button
@@ -83,14 +85,10 @@ export default function MyWorkspacesPage({
             </button>
           </nav>
 
-          <Button variant="outline-subtle" size="sm" onClick={onExploreProjects}>
-            <span className="inline-flex items-center gap-1.5">
-              <ArrowLeft size={13} />
-              Feed
-            </span>
-          </Button>
+          <div className="hidden md:block w-8" aria-hidden="true" />
         </div>
       </header>
+      )}
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
         <div className="mb-7">
@@ -101,7 +99,7 @@ export default function MyWorkspacesPage({
             My Workspaces
           </h1>
           <p className="text-sm text-[#64748B] mt-2 max-w-2xl">
-            Open private collaboration workspaces where you are an active assigned member or authorized NGO representative.
+            Open private collaboration workspaces where you are an active assigned member or authorized NPO representative.
           </p>
         </div>
 
@@ -131,7 +129,7 @@ export default function MyWorkspacesPage({
             </h2>
             <p className="text-sm text-[#64748B] mt-2 max-w-xl mx-auto leading-relaxed">
               {isStudent
-                ? 'Explore community projects, express your interest, and access your workspace when an NGO assigns you to a project.'
+                ? 'Explore community projects, express your interest, and access your workspace when an NPO assigns you to a project.'
                 : 'Review your approved project listings and assign an eligible student to create a private collaboration workspace.'}
             </p>
             <Button variant="primary" className="mt-6" onClick={onExploreProjects}>
@@ -151,22 +149,14 @@ export default function MyWorkspacesPage({
                   key={workspace.id}
                   className="bg-white rounded-3xl border border-[#E5E7EB] overflow-hidden shadow-[0_4px_24px_rgba(20,51,74,0.05)]"
                 >
-                  <div className="relative h-44 sm:h-52 bg-[#FAF9F6]">
-                    <img
-                      src={workspace.headerImage}
-                      alt={workspace.title}
-                      className="w-full h-full object-cover"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-[#14334A]/75 to-transparent" />
-                    <span className="absolute top-4 left-4 text-[10px] font-bold uppercase tracking-wider bg-[#FAF3E5] text-[#836527] border border-[#EDD7AE] rounded-full px-2.5 py-1">
+                  <div className="p-5 sm:p-6 border-b border-[#F1F5F9] bg-[#FAF9F6] space-y-2">
+                    <span className="inline-block text-[10px] font-bold uppercase tracking-wider bg-[#FAF3E5] text-[#836527] border border-[#EDD7AE] rounded-full px-2.5 py-0.5">
                       {workspace.category}
                     </span>
-                    <div className="absolute bottom-4 left-4 right-4 text-white">
-                      <h2 className="text-lg sm:text-xl font-bold leading-snug">
-                        {workspace.title}
-                      </h2>
-                      <span className="text-xs text-white/80">{workspace.organization}</span>
-                    </div>
+                    <h2 className="text-lg sm:text-xl font-bold leading-snug text-[#14334A]">
+                      {workspace.title}
+                    </h2>
+                    <span className="text-xs text-[#64748B] block">{workspace.organization}</span>
                   </div>
 
                   <div className="p-5 sm:p-6 space-y-4">
@@ -176,7 +166,7 @@ export default function MyWorkspacesPage({
                           Your Role
                         </span>
                         <strong className="text-[#14334A]">
-                          {isStudent ? 'Student Member' : 'NGO Representative'}
+                          {isStudent ? 'Professional Member' : 'NPO Representative'}
                         </strong>
                       </div>
                       <div>

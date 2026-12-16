@@ -11,7 +11,7 @@ export default function HowItWorksSection({ onLearnMore }: HowItWorksSectionProp
   const steps = [
     {
       number: '01',
-      title: 'NGOs share meaningful community problems.',
+      title: 'NPOs share meaningful community problems.',
       description:
         'Verified non-profits articulate urgent challenges in digital literacy, tutoring, or community resource access into concrete, well-scoped project briefs.',
       icon: ClipboardList,
@@ -20,7 +20,7 @@ export default function HowItWorksSection({ onLearnMore }: HowItWorksSectionProp
     },
     {
       number: '02',
-      title: 'Students discover projects that match their interests and skills.',
+      title: 'Professionals discover projects that match their interests and skills.',
       description:
         'Undergraduate and graduate volunteers filter open briefs by relevant disciplines—from computer science and UX design to pedagogy and community translation.',
       icon: Compass,

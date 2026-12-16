@@ -70,6 +70,39 @@ export interface ApplicationSubmission {
   status: 'Submitted' | 'Under Review' | 'Accepted' | 'Declined' | 'Withdrawn' | 'Interview Scheduled';
   rawStatus?: DbApplicationStatus;
   conversationId?: string;
+  projectStatus?: string;
+  projectRequiredSkills?: string[];
+  studentBio?: string;
+  studentHeadline?: string;
+  studentDegree?: string;
+  studentInstitution?: string;
+  studentAvailability?: string;
+  studentHoursPerWeek?: number | null;
+  studentWorkMode?: string | null;
+  studentLocation?: string;
+  studentGithubUrl?: string;
+  studentSkills?: Array<{ name: string; proficiency: string | null }>;
+  studentPortfolioItems?: Array<{
+    id: string;
+    title: string;
+    description: string | null;
+    url: string;
+    technologies: string[];
+  }>;
+  studentExperiences?: Array<{
+    id: string;
+    title: string;
+    organization: string | null;
+    startDate: string | null;
+    endDate: string | null;
+    description: string | null;
+  }>;
+  studentCertifications?: Array<{
+    id: string;
+    name: string;
+    issuer: string | null;
+    issueDate: string | null;
+  }>;
 }
 
 export type UserRole = 'student' | 'ngo' | null;
@@ -101,6 +134,16 @@ export interface ChatMessage {
   };
   attachments?: ChatAttachment[];
   isWarningSensitive?: boolean;
+  isEncrypted?: boolean;
+  decryptError?: boolean;
+  attachmentKey?: {
+    keyB64: string;
+    ivB64: string;
+    sha256B64: string;
+    originalName: string;
+    mimeType: string;
+    sizeBytes: number;
+  };
 }
 
 export interface ConversationParticipant {
@@ -118,12 +161,15 @@ export interface Conversation {
   avatar: string;
   projectTitle?: string;
   organization?: string;
+  organizationId?: string;
+  counterpartRole?: 'student' | 'ngo';
   institution?: string;
   lastMessage: string;
   timestamp: string;
   unreadCount: number;
   isOnline?: boolean;
   participants: ConversationParticipant[];
+  otherParticipantId?: string | null;
   messages: ChatMessage[];
   firstChatNoticeAcknowledged?: boolean;
 }
@@ -305,9 +351,12 @@ export type AppScreen =
   | 'home'
   | 'how-it-works'
   | 'about'
+  | 'terms'
+  | 'privacy'
   | 'feed'
   | 'project-details'
   | 'post-problem'
+  | 'my-projects'
   | 'student-profile'
   | 'ngo-profile'
   | 'messages'
@@ -323,6 +372,7 @@ export type AppScreen =
   | 'ngo-verification-pending'
   | 'forgot-password'
   | 'password-reset-sent'
+  | 'reset-password'
   | 'student-dashboard-preview'
   | 'ngo-dashboard-preview';
 

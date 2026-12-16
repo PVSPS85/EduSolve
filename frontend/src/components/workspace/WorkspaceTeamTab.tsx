@@ -18,7 +18,7 @@ import {
   UserCheck,
   Clock,
   X,
-} from '../icons';
+} from "../ui/icons";
 
 export interface WorkspaceTeamTabProps {
   workspaceId: string;
@@ -55,7 +55,7 @@ export default function WorkspaceTeamTab({
   const [eligibleStudents, setEligibleStudents] = useState<InvitableStudent[]>([]);
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
-  const [selectedStudentId, setSelectedStudentId] = useState('');
+  const [selectedStudents, setSelectedStudents] = useState<InvitableStudent[]>([]);
   const [invitationMessage, setInvitationMessage] = useState('');
   const [isSendingInvite, setIsSendingInvite] = useState(false);
 
@@ -70,24 +70,27 @@ export default function WorkspaceTeamTab({
       .searchInvitableStudents(workspaceId, searchQuery)
       .then((rows) => {
         if (!active) return;
-        const mapped: InvitableStudent[] = rows.map((r) => ({
-          id: r.user_id,
-          name: r.display_name,
-          avatar: r.avatar_path || DEFAULT_STUDENT_AVATAR,
-          affiliation:
-            [r.institution, r.degree_program].filter(Boolean).join(' · ') ||
-            'Student Volunteer',
-        }));
+        const activeMemberIds = new Set(team.map((m) => m.id));
+        const openInviteIds = new Set(
+          invitations
+            .filter((inv) => ['Pending', 'Accepted', 'Approval Pending'].includes(inv.status))
+            .map((inv) => inv.student.id),
+        );
+        const mapped: InvitableStudent[] = rows
+          .filter((r) => !activeMemberIds.has(r.user_id) && !openInviteIds.has(r.user_id))
+          .map((r) => ({
+            id: r.user_id,
+            name: r.display_name,
+            avatar: r.avatar_path || DEFAULT_STUDENT_AVATAR,
+            affiliation:
+              [r.institution, r.degree_program].filter(Boolean).join(' · ') ||
+              'Professional Volunteer',
+          }));
         setEligibleStudents(mapped);
-        if (mapped.length > 0 && !mapped.some((s) => s.id === selectedStudentId)) {
-          setSelectedStudentId(mapped[0].id);
-        } else if (mapped.length === 0) {
-          setSelectedStudentId('');
-        }
       })
       .catch((err) => {
         if (!active) return;
-        setSearchError(err instanceof Error ? err.message : 'Unable to search students.');
+        setSearchError(err instanceof Error ? err.message : 'Unable to search professionals.');
         setEligibleStudents([]);
       })
       .finally(() => {
@@ -96,32 +99,59 @@ export default function WorkspaceTeamTab({
     return () => {
       active = false;
     };
-  }, [inviteModalOpen, workspaceId, searchQuery]);
+  }, [inviteModalOpen, workspaceId, searchQuery, team, invitations]);
+
+  const toggleStudentSelection = (student: InvitableStudent) => {
+    setSearchError(null);
+    setSelectedStudents((prev) => {
+      const exists = prev.some((s) => s.id === student.id);
+      if (exists) {
+        return prev.filter((s) => s.id !== student.id);
+      }
+      return [...prev, student];
+    });
+  };
 
   const handleInviteSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isSendingInvite) return;
-    const selectedStudent = eligibleStudents.find((student) => student.id === selectedStudentId);
-    if (!selectedStudent) {
-      setSearchError('Please select a student to invite.');
+    if (selectedStudents.length === 0) {
+      setSearchError('Please select at least one professional to invite.');
       return;
     }
     setIsSendingInvite(true);
     setSearchError(null);
-    try {
-      await onInvitationChange({
-        id: `pending-${selectedStudent.id}`,
-        student: selectedStudent,
-        invitedBy: 'You',
-        message: invitationMessage.trim() || undefined,
-        status: 'Pending',
-      });
+
+    const failed: { student: InvitableStudent; reason: string }[] = [];
+    for (const student of selectedStudents) {
+      try {
+        await onInvitationChange({
+          id: `pending-${student.id}`,
+          student,
+          invitedBy: 'You',
+          message: invitationMessage.trim() || undefined,
+          status: 'Pending',
+        });
+      } catch (err) {
+        failed.push({
+          student,
+          reason: err instanceof Error ? err.message : 'Failed to send invitation.',
+        });
+      }
+    }
+
+    setIsSendingInvite(false);
+    if (failed.length === 0) {
+      setSelectedStudents([]);
       setInvitationMessage('');
       setInviteModalOpen(false);
-    } catch (err) {
-      setSearchError(err instanceof Error ? err.message : 'Failed to send invitation.');
-    } finally {
-      setIsSendingInvite(false);
+    } else {
+      setSelectedStudents(failed.map((f) => f.student));
+      setSearchError(
+        `${failed.length} invitation(s) could not be sent: ${failed
+          .map((f) => `${f.student.name} (${f.reason})`)
+          .join('; ')}`,
+      );
     }
   };
 
@@ -145,7 +175,7 @@ export default function WorkspaceTeamTab({
             </h3>
           </div>
           <span className="text-xs text-[#64748B] mt-0.5 block">
-            Approved collaborative squad between non-profit leadership and student specialists.
+            Approved collaborative squad between non-profit leadership and professional specialists.
           </span>
         </div>
 
@@ -160,20 +190,19 @@ export default function WorkspaceTeamTab({
             Team Chat
           </Button>
 
-          {isStudent ? (
+          {!isStudent && (
             <Button
               variant="primary"
               size="sm"
-              onClick={() => setInviteModalOpen(true)}
+              onClick={() => {
+                setSearchError(null);
+                setInviteModalOpen(true);
+              }}
               leftIcon={<Plus size={14} />}
               className="text-xs shadow-xs"
             >
-              Invite Team Member
+              Add Team Members
             </Button>
-          ) : (
-            <span className="text-[11px] text-[#64748B] bg-[#FAF9F6] px-3 py-1.5 rounded-xl border border-[#E5E7EB]">
-              Review accepted invitations below
-            </span>
           )}
         </div>
       </div>
@@ -183,7 +212,7 @@ export default function WorkspaceTeamTab({
         <div className="flex items-center gap-2">
           <ShieldCheck size={16} className="text-[#836527] shrink-0" />
           <span>
-            <strong>Private Workspace Access:</strong> Only approved student team members and authorized NGO coordinators have access to this workspace.
+            <strong>Private Workspace Access:</strong> Only approved professional team members and authorized NPO coordinators have access to this workspace.
           </span>
         </div>
         <span className="text-[10px] uppercase font-bold text-[#836527] hidden sm:inline">
@@ -198,7 +227,7 @@ export default function WorkspaceTeamTab({
               Team Invitations ({invitations.length})
             </h3>
             <p className="text-xs text-[#64748B] mt-1">
-              Invited students cannot access private workspace content until NGO approval.
+              Invited professionals cannot access private workspace content until NPO approval.
             </p>
           </div>
           <div className="space-y-3">
@@ -251,7 +280,7 @@ export default function WorkspaceTeamTab({
                       size="sm"
                       onClick={() => updateInvitation(invitation, 'Approval Pending')}
                     >
-                      Send for NGO Approval
+                      Send for NPO Approval
                     </Button>
                   )}
                   {!isStudent && invitation.status === 'Approval Pending' && (
@@ -313,7 +342,7 @@ export default function WorkspaceTeamTab({
                             : 'bg-[#EBF4F5] text-[#1E4663] border-[#70A1A8]/40'
                         }`}
                       >
-                        {member.isNgoLead ? 'NGO Project Lead' : 'Student Specialist'}
+                        {member.isNgoLead ? 'NPO Project Lead' : 'Professional Specialist'}
                       </span>
                     </div>
 
@@ -380,12 +409,16 @@ export default function WorkspaceTeamTab({
         ))}
       </div>
 
-      {/* 3. Invite Team Member Modal */}
+      {/* 3. Add Team Members Modal */}
       <Modal
         isOpen={inviteModalOpen}
-        onClose={() => setInviteModalOpen(false)}
-        title="Invite Team Member"
-        description="Invite an existing EduSolve student. Workspace access remains locked until acceptance and NGO approval."
+        onClose={() => {
+          if (isSendingInvite) return;
+          setInviteModalOpen(false);
+          setSearchError(null);
+        }}
+        title="Add Team Members"
+        description="Search and select one or more eligible professionals to invite. Workspace access remains locked until invitation acceptance."
         maxWidth="md"
       >
         <form onSubmit={(e) => void handleInviteSubmit(e)} className="space-y-4 text-left -mt-2 text-xs">
@@ -400,7 +433,7 @@ export default function WorkspaceTeamTab({
 
           <div>
             <label className="font-semibold text-[#14334A] block mb-1">
-              Search Existing EduSolve Students
+              Search Existing EduSolve Professionals
             </label>
             <input
               type="text"
@@ -411,31 +444,82 @@ export default function WorkspaceTeamTab({
             />
           </div>
 
+          {selectedStudents.length > 0 && (
+            <div className="space-y-1.5">
+              <span className="font-semibold text-[#14334A] block">
+                Selected Professionals ({selectedStudents.length})
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {selectedStudents.map((student) => (
+                  <span
+                    key={student.id}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#EBF4F5] text-[#14334A] border border-[#70A1A8]/40 text-[11px] font-semibold"
+                  >
+                    <span>{student.name}</span>
+                    <button
+                      type="button"
+                      disabled={isSendingInvite}
+                      onClick={() => toggleStudentSelection(student)}
+                      aria-label={`Remove ${student.name}`}
+                      className="text-[#64748B] hover:text-[#991B1B] cursor-pointer"
+                    >
+                      <X size={12} />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div>
             <label className="font-semibold text-[#14334A] block mb-1">
-              Select Student
+              Select Eligible Professionals
             </label>
             {searching ? (
               <div className="p-3 bg-[#FAF9F6] rounded-xl border border-[#E5E7EB] text-[#64748B]">
-                Searching eligible students...
+                Searching eligible professionals...
               </div>
             ) : eligibleStudents.length === 0 ? (
               <div className="p-3 bg-[#FAF9F6] rounded-xl border border-[#E5E7EB] text-[#64748B]">
-                No eligible students found matching your search.
+                No eligible professionals found matching your search.
               </div>
             ) : (
-              <select
-                value={selectedStudentId}
-                onChange={(e) => setSelectedStudentId(e.target.value)}
-                disabled={isSendingInvite}
-                className="w-full bg-[#FAF9F6] text-xs text-[#183047] p-2.5 rounded-xl border border-[#E5E7EB] focus:border-[#70A1A8] outline-none"
-              >
-                {eligibleStudents.map((student) => (
-                  <option key={student.id} value={student.id}>
-                    {student.name} · {student.affiliation}
-                  </option>
-                ))}
-              </select>
+              <div className="max-h-52 overflow-y-auto space-y-1.5 pr-1">
+                {eligibleStudents.map((student) => {
+                  const isSelected = selectedStudents.some((s) => s.id === student.id);
+                  return (
+                    <label
+                      key={student.id}
+                      className={`flex items-center gap-3 p-2.5 rounded-xl border cursor-pointer transition-colors ${
+                        isSelected
+                          ? 'bg-[#EBF4F5] border-[#70A1A8]'
+                          : 'bg-[#FAF9F6] border-[#E5E7EB] hover:border-[#70A1A8]/60'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={isSelected}
+                        disabled={isSendingInvite}
+                        onChange={() => toggleStudentSelection(student)}
+                        className="rounded border-[#CBD5E1] text-[#14334A] focus:ring-[#70A1A8]"
+                      />
+                      <img
+                        src={student.avatar}
+                        alt={student.name}
+                        className="w-8 h-8 rounded-lg object-cover border border-[#E5E7EB] shrink-0"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <strong className="block text-xs text-[#14334A] truncate">
+                          {student.name}
+                        </strong>
+                        <span className="block text-[11px] text-[#64748B] truncate">
+                          {student.affiliation}
+                        </span>
+                      </div>
+                    </label>
+                  );
+                })}
+              </div>
             )}
           </div>
 
@@ -467,9 +551,13 @@ export default function WorkspaceTeamTab({
               variant="primary"
               size="sm"
               type="submit"
-              disabled={isSendingInvite || searching || !selectedStudentId}
+              disabled={isSendingInvite || searching || selectedStudents.length === 0}
             >
-              {isSendingInvite ? 'Sending...' : 'Send Invitation'}
+              {isSendingInvite
+                ? 'Sending...'
+                : selectedStudents.length > 1
+                  ? `Send ${selectedStudents.length} Invitations`
+                  : 'Send Invitation'}
             </Button>
           </div>
         </form>

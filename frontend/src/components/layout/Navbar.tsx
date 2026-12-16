@@ -65,7 +65,7 @@ export default function Navbar({ onOpenRoleModal, activePath, onNavigate }: Navb
               >
                 {/* Node representing NGO community */}
                 <circle cx="7" cy="8" r="3.5" fill="#EDD7AE" />
-                {/* Node representing Student volunteer */}
+                {/* Node representing Developer volunteer */}
                 <circle cx="17" cy="16" r="3.5" fill="#70A1A8" />
                 {/* Connecting arc / bridge */}
                 <path
@@ -83,7 +83,7 @@ export default function Navbar({ onOpenRoleModal, activePath, onNavigate }: Navb
                 EduSolve
               </span>
               <span className="text-[10px] font-semibold text-[#64748B] tracking-wider uppercase -mt-0.5">
-                Students · NGOs · Real Impact
+                PROFESSIONALS · NPOS · REAL IMPACT
               </span>
             </div>
           </a>
@@ -185,7 +185,7 @@ export default function Navbar({ onOpenRoleModal, activePath, onNavigate }: Navb
                 }}
                 leftIcon={<User className="w-4 h-4" />}
               >
-                For Students
+                For Professionals
               </Button>
               <Button
                 variant="secondary"
@@ -197,7 +197,7 @@ export default function Navbar({ onOpenRoleModal, activePath, onNavigate }: Navb
                 }}
                 leftIcon={<Building2 className="w-4 h-4" />}
               >
-                For NGOs
+                For NPOs
               </Button>
             </div>
           </div>

@@ -22,6 +22,8 @@ const MessageSendSchema = z.object({
   message_type: z.enum(['text', 'image', 'file', 'system']).default('text'),
   body: z.string().max(10000).optional().nullable(),
   reply_to_id: CommonSchemas.uuid.optional().nullable(),
+  encryption_version: z.enum(['signal_v1']).optional().nullable(),
+  sender_device_id: z.string().max(128).optional().nullable(),
 }).refine((data) => {
   if (data.message_type === 'text' && (!data.body || data.body.trim().length === 0)) {
     return false;
@@ -66,8 +68,19 @@ Deno.serve(async (req: Request) => {
       .single();
 
     if (conv && conv.type === 'direct') {
-      const counterpartId = conv.student_id === caller.id ? conv.created_by : conv.student_id;
-      if (counterpartId) {
+      const { data: otherMembers } = await supabase
+        .from('conversation_members')
+        .select('user_id')
+        .eq('conversation_id', body.conversation_id)
+        .eq('status', 'active')
+        .neq('user_id', caller.id);
+
+      const counterpartIds = (otherMembers ?? []).map((m) => m.user_id);
+      if (counterpartIds.length === 0) {
+        throw new AppError(400, 'BAD_REQUEST', 'You cannot send direct messages without another participant.');
+      }
+
+      for (const counterpartId of counterpartIds) {
         const { data: block } = await supabase
           .from('user_blocks')
           .select('id')
@@ -119,6 +132,8 @@ Deno.serve(async (req: Request) => {
         body: body.body ?? null,
         reply_to_id: body.reply_to_id ?? null,
         client_message_id: body.client_message_id ?? null,
+        encryption_version: body.encryption_version ?? null,
+        sender_device_id: body.sender_device_id ?? null,
       })
       .select()
       .single();

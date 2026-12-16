@@ -1,30 +1,147 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { DailyProgressReport, GithubActivityEvent, WorkspaceUpdate } from '../../types';
+import { workspaceService } from '../../services/workspaceService';
+import Button from '../ui/Button';
+import AlertBanner from '../ui/AlertBanner';
 import {
   Activity,
   CheckCircle2,
   Clock,
   ExternalLink,
+  RotateCcw,
 } from "../ui/icons";
 
 interface WorkspaceGithubTabProps {
+  workspaceId: string;
   connected: boolean;
   repository?: string;
   events: GithubActivityEvent[];
   dailyProgress?: DailyProgressReport[];
   updates?: WorkspaceUpdate[];
-  onConnect?: () => void;
+  onRefreshWorkspace?: () => Promise<void> | void;
 }
 
 export default function WorkspaceGithubTab({
+  workspaceId,
   connected,
   repository,
   events,
   dailyProgress = [],
   updates = [],
+  onRefreshWorkspace,
 }: WorkspaceGithubTabProps) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [repos, setRepos] = useState<
+    Array<{
+      node_id: string;
+      full_name: string;
+      html_url: string;
+      is_private: boolean;
+    }>
+  >([]);
+  const [selectedRepo, setSelectedRepo] = useState('');
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const ghErr = params.get('github_error');
+    const ghConn = params.get('github_connected');
+    if (ghErr) {
+      setError(ghErr);
+    } else if (ghConn === '1') {
+      setStatusMsg('GitHub authorized! Select a repository below to sync.');
+      void handleLoadRepos();
+    }
+  }, [workspaceId]);
+
+  const handleConnectOAuth = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const url = await workspaceService.startGithubOAuth(workspaceId);
+      window.location.href = url;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to start GitHub OAuth.');
+      setBusy(false);
+    }
+  };
+
+  const handleLoadRepos = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await workspaceService.listGithubRepos(workspaceId);
+      setRepos(res.repositories);
+      if (res.repositories.length > 0) {
+        setSelectedRepo(res.repositories[0].full_name);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to load GitHub repositories.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleMapAndSync = async () => {
+    const repo = repos.find((r) => r.full_name === selectedRepo);
+    if (!repo) return;
+    setBusy(true);
+    setError(null);
+    setStatusMsg(null);
+    try {
+      const res = await workspaceService.syncGithubRepository({
+        workspaceId,
+        repositoryNodeId: repo.node_id,
+        repositoryFullName: repo.full_name,
+        repositoryUrl: repo.html_url,
+      });
+      setStatusMsg(`Connected ${repo.full_name} and synced ${res.synced_count} events.`);
+      setRepos([]);
+      await onRefreshWorkspace?.();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to sync repository.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSyncNow = async () => {
+    setBusy(true);
+    setError(null);
+    setStatusMsg(null);
+    try {
+      const res = await workspaceService.syncGithubRepository({ workspaceId });
+      setStatusMsg(`Synced ${res.synced_count} commits, pull requests, and issues.`);
+      await onRefreshWorkspace?.();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to sync GitHub events.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDisconnect = async () => {
+    setBusy(true);
+    setError(null);
+    setStatusMsg(null);
+    try {
+      await workspaceService.disconnectGithub(workspaceId);
+      setStatusMsg('GitHub disconnected from this workspace.');
+      setRepos([]);
+      await onRefreshWorkspace?.();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to disconnect GitHub.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <div className="space-y-6 text-left py-6">
+      {error && <AlertBanner type="error" message={error} />}
+      {statusMsg && <AlertBanner type="success" message={statusMsg} />}
+
       <div className="bg-white rounded-3xl border border-[#E5E7EB] p-5 sm:p-6 shadow-xs flex flex-col sm:flex-row gap-4 items-stretch sm:items-center justify-between">
         <div>
           <div className="flex items-center gap-2">
@@ -37,16 +154,79 @@ export default function WorkspaceGithubTab({
             GitHub commits, pull requests, issues, code contributions, daily progress updates, and project activity timeline.
           </p>
         </div>
-        <span
-          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border self-start sm:self-center ${
-            connected
-              ? 'bg-[#EBF4F5] text-[#14334A] border-[#70A1A8]/40'
-              : 'bg-[#FAF9F6] text-[#64748B] border-[#E5E7EB]'
-          }`}
-        >
-          {connected ? 'Connected' : 'Not Connected'}
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <span
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border ${
+              connected
+                ? 'bg-[#EBF4F5] text-[#14334A] border-[#70A1A8]/40'
+                : 'bg-[#FAF9F6] text-[#64748B] border-[#E5E7EB]'
+            }`}
+          >
+            {connected ? 'Connected' : 'Not Connected'}
+          </span>
+          {!connected ? (
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={busy}
+              onClick={() => void handleConnectOAuth()}
+              className="text-xs"
+            >
+              {busy ? 'Connecting...' : 'Connect GitHub'}
+            </Button>
+          ) : (
+            <>
+              <Button
+                variant="outline-subtle"
+                size="sm"
+                disabled={busy}
+                onClick={() => void handleSyncNow()}
+                leftIcon={<RotateCcw size={13} />}
+                className="text-xs"
+              >
+                {busy ? 'Syncing...' : 'Sync Now'}
+              </Button>
+              <Button
+                variant="outline-subtle"
+                size="sm"
+                disabled={busy}
+                onClick={() => void handleDisconnect()}
+                className="text-xs text-[#B91C1C]"
+              >
+                Disconnect
+              </Button>
+            </>
+          )}
+        </div>
       </div>
+
+      {repos.length > 0 && (
+        <div className="bg-white rounded-3xl border border-[#70A1A8]/40 p-5 sm:p-6 shadow-xs space-y-3">
+          <h4 className="font-bold text-sm text-[#14334A]">Select Repository to Connect</h4>
+          <div className="flex flex-col sm:flex-row gap-3">
+            <select
+              value={selectedRepo}
+              onChange={(e) => setSelectedRepo(e.target.value)}
+              className="flex-1 rounded-xl border border-[#E5E7EB] bg-[#FAF9F6] px-3 py-2 text-xs text-[#14334A]"
+            >
+              {repos.map((r) => (
+                <option key={r.node_id} value={r.full_name}>
+                  {r.full_name} {r.is_private ? '(Private)' : '(Public)'}
+                </option>
+              ))}
+            </select>
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={busy || !selectedRepo}
+              onClick={() => void handleMapAndSync()}
+              className="text-xs"
+            >
+              {busy ? 'Syncing...' : 'Connect & Sync Repository'}
+            </Button>
+          </div>
+        </div>
+      )}
 
       {!connected || events.length === 0 ? (
         <div className="bg-white rounded-3xl border border-dashed border-[#C8B294] p-10 text-center">
@@ -132,11 +312,11 @@ export default function WorkspaceGithubTab({
                     <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#EBF4F5] text-[#14334A] border border-[#70A1A8]/30">
                       Daily Update
                     </span>
-                    <span className="text-xs font-bold text-[#14334A]">{report.author}</span>
+                    <span className="text-xs font-bold text-[#14334A]">{report.student.name}</span>
                   </div>
                   <span className="text-[11px] text-[#94A3B8]">{report.date}</span>
                 </div>
-                <p className="text-xs text-[#475569] leading-relaxed">{report.summary}</p>
+                <p className="text-xs text-[#475569] leading-relaxed">{report.completedToday}</p>
                 {report.nextSteps && (
                   <p className="text-[11px] text-[#64748B]">
                     <span className="font-semibold text-[#14334A]">Next:</span> {report.nextSteps}

@@ -15,6 +15,7 @@ import Button from '../ui/Button';
 import Badge from '../ui/Badge';
 import SkillTag from '../ui/SkillTag';
 import Modal from '../ui/Modal';
+import StudentProfileEditModal, { StudentEditSection } from './StudentProfileEditModal';
 import {
   ArrowLeft,
   School,
@@ -30,7 +31,7 @@ import {
   Sparkles,
   Plus,
   Trash2,
-} from '../icons';
+} from "../ui/icons";
 
 export interface StudentProfilePageProps {
   studentProfile?: StudentProfileData;
@@ -73,31 +74,28 @@ export default function StudentProfilePage({
   const [isSaving, setIsSaving] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
-  // Edit Profile & Bio Modal
+  // Unified Edit Profile Modal
   const [editBioOpen, setEditBioOpen] = useState(false);
+  const [editSection, setEditSection] = useState<StudentEditSection>('personal');
   const [tempName, setTempName] = useState('');
   const [tempInstitution, setTempInstitution] = useState('');
   const [tempDegree, setTempDegree] = useState('');
   const [tempStudyYear, setTempStudyYear] = useState<number>(1);
   const [tempBio, setTempBio] = useState('');
 
-  // Edit Availability Modal
-  const [editAvailabilityOpen, setEditAvailabilityOpen] = useState(false);
+  // Availability form state
   const [tempAvailabilityHours, setTempAvailabilityHours] = useState<string>('10');
   const [tempWorkMode, setTempWorkMode] = useState<'Remote' | 'Hybrid' | 'In-Person' | 'Flexible'>('Remote');
 
-  // Manage Skills Modal
-  const [skillsModalOpen, setSkillsModalOpen] = useState(false);
+  // Skills form state
   const [newSkillName, setNewSkillName] = useState('');
 
-  // Manage Portfolio Links Modal
-  const [portfolioModalOpen, setPortfolioModalOpen] = useState(false);
+  // Portfolio Links form state
   const [editingPortfolioId, setEditingPortfolioId] = useState<string | null>(null);
   const [portfolioTitle, setPortfolioTitle] = useState('');
   const [portfolioUrl, setPortfolioUrl] = useState('');
 
-  // Add Experience Modal
-  const [experienceModalOpen, setExperienceModalOpen] = useState(false);
+  // Experience form state
   const [expRole, setExpRole] = useState('');
   const [expOrg, setExpOrg] = useState('');
   const [expDesc, setExpDesc] = useState('');
@@ -105,8 +103,7 @@ export default function StudentProfilePage({
   const [expEnd, setExpEnd] = useState('');
   const [expCurrent, setExpCurrent] = useState(false);
 
-  // Add Certification Modal
-  const [certModalOpen, setCertModalOpen] = useState(false);
+  // Certification form state
   const [certTitle, setCertTitle] = useState('');
   const [certIssuer, setCertIssuer] = useState('');
   const [certDate, setCertDate] = useState('');
@@ -167,7 +164,7 @@ export default function StudentProfilePage({
       );
       setTempWorkMode(loaded.profile.preferredWorkMode);
     } catch (err) {
-      setLoadError(err instanceof Error ? err.message : 'Unable to load student profile.');
+      setLoadError(err instanceof Error ? err.message : 'Unable to load professional profile.');
     } finally {
       setIsLoading(false);
     }
@@ -211,7 +208,7 @@ export default function StudentProfilePage({
         preferredWorkMode: mapUiWorkModeToDb(tempWorkMode),
       });
       await Promise.all([loadStudentData(), refreshProfile()]);
-      setEditAvailabilityOpen(false);
+      setEditBioOpen(false);
       showToast('Availability settings updated.');
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Failed to update availability.');
@@ -315,7 +312,6 @@ export default function StudentProfilePage({
       setExpStart('');
       setExpEnd('');
       setExpCurrent(false);
-      setExperienceModalOpen(false);
       await loadStudentData();
       showToast('Experience added.');
     } catch (err) {
@@ -353,7 +349,6 @@ export default function StudentProfilePage({
       setCertTitle('');
       setCertIssuer('');
       setCertDate('');
-      setCertModalOpen(false);
       await loadStudentData();
       showToast('Certification added.');
     } catch (err) {
@@ -379,49 +374,6 @@ export default function StudentProfilePage({
 
   return (
     <div className="min-h-screen bg-[#FAF9F6] text-[#183047] pb-24 text-left">
-      
-      {/* Top Sub-Nav Bar */}
-      <div className="bg-white border-b border-[#E5E7EB] sticky top-0 z-30 shadow-2xs">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex items-center justify-between">
-          <button
-            onClick={onBack}
-            className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-[#14334A] hover:text-[#70A1A8] py-1.5 px-3 rounded-xl hover:bg-[#FAF9F6] border border-transparent hover:border-[#E5E7EB] transition-colors cursor-pointer"
-          >
-            <ArrowLeft size={16} />
-            <span>Back</span>
-          </button>
-
-          {/* Viewer Mode Switcher (Allows testing student self-view vs NGO reviewer view) */}
-          <div className="flex items-center gap-2 text-xs">
-            <span className="text-[#64748B] hidden sm:inline">Perspective:</span>
-            <div className="bg-[#FAF9F6] border border-[#E5E7EB] rounded-xl p-1 flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() => setActiveViewerRole('student')}
-                className={`px-2.5 py-1 rounded-lg font-semibold transition-all cursor-pointer ${
-                  isOwnView
-                    ? 'bg-[#14334A] text-white shadow-2xs'
-                    : 'text-[#64748B] hover:text-[#14334A]'
-                }`}
-              >
-                My Profile (Student)
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveViewerRole('ngo')}
-                className={`px-2.5 py-1 rounded-lg font-semibold transition-all cursor-pointer ${
-                  !isOwnView
-                    ? 'bg-[#836527] text-white shadow-2xs'
-                    : 'text-[#64748B] hover:text-[#14334A]'
-                }`}
-              >
-                NGO Reviewer View
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-
       {/* Main Container */}
       <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8 space-y-6">
         
@@ -444,7 +396,7 @@ export default function StudentProfilePage({
 
         {isLoading ? (
           <div className="bg-white rounded-3xl border border-[#E5E7EB] p-12 text-center text-sm text-[#64748B]">
-            Loading student profile...
+            Loading professional profile...
           </div>
         ) : loadError ? (
           <div className="bg-white rounded-3xl border border-[#FECACA] p-8 text-center space-y-3">
@@ -501,7 +453,10 @@ export default function StudentProfilePage({
                     variant="outline-subtle"
                     size="sm"
                     onClick={() => {
+                      setActionError(null);
+                      setEditSection('personal');
                       setTempBio(profile.bio);
+                      setTempWorkMode(profile.preferredWorkMode);
                       setEditBioOpen(true);
                     }}
                     leftIcon={<Edit size={14} />}
@@ -564,7 +519,7 @@ export default function StudentProfilePage({
 
         </div>
 
-        {/* AI Student Profile Summary Card */}
+        {/* AI Developer Profile Summary Card */}
         {(aiLoading || aiError || aiSummary) && (
           <section className="bg-white rounded-3xl border border-[#EDD7AE] p-6 shadow-xs space-y-3 text-xs">
             <div className="flex items-center justify-between gap-2">
@@ -639,17 +594,6 @@ export default function StudentProfilePage({
                   <span className="w-2 h-2 rounded-full bg-[#70A1A8]" />
                   <span>Skills & Competencies</span>
                 </h2>
-                {isOwnView && (
-                  <button
-                    onClick={() => {
-                      setActionError(null);
-                      setSkillsModalOpen(true);
-                    }}
-                    className="text-xs text-[#70A1A8] font-semibold hover:underline cursor-pointer"
-                  >
-                    Manage Skills
-                  </button>
-                )}
               </div>
 
               <div className="flex flex-wrap gap-1.5">
@@ -680,7 +624,7 @@ export default function StudentProfilePage({
               <div className="space-y-3">
                 {profile.completedEduSolveContributions.length === 0 ? (
                   <p className="text-xs text-[#94A3B8]">
-                    Completed EduSolve project contributions will appear here once an NGO director verifies deliverables.
+                    Completed EduSolve project contributions will appear here once an NPO director verifies deliverables.
                   </p>
                 ) : (
                   profile.completedEduSolveContributions.map((contrib, idx) => (
@@ -717,18 +661,6 @@ export default function StudentProfilePage({
                   <Briefcase size={16} className="text-[#70A1A8]" />
                   <span>Relevant Experience & Civic Roles</span>
                 </h2>
-                {isOwnView && (
-                  <button
-                    onClick={() => {
-                      setActionError(null);
-                      setExperienceModalOpen(true);
-                    }}
-                    className="text-xs text-[#70A1A8] font-semibold hover:underline cursor-pointer inline-flex items-center gap-1"
-                  >
-                    <Plus size={13} />
-                    <span>Add</span>
-                  </button>
-                )}
               </div>
 
               <div className="space-y-4">
@@ -772,18 +704,6 @@ export default function StudentProfilePage({
                   <School size={16} className="text-[#70A1A8]" />
                   <span>Academic Education & Certifications</span>
                 </h2>
-                {isOwnView && (
-                  <button
-                    onClick={() => {
-                      setActionError(null);
-                      setCertModalOpen(true);
-                    }}
-                    className="text-xs text-[#70A1A8] font-semibold hover:underline cursor-pointer inline-flex items-center gap-1"
-                  >
-                    <Plus size={13} />
-                    <span>Add Cert</span>
-                  </button>
-                )}
               </div>
 
               <div className="space-y-4 text-xs">
@@ -847,20 +767,6 @@ export default function StudentProfilePage({
                   <Globe size={15} className="text-[#70A1A8]" />
                   <span>Verified Portfolio Links</span>
                 </h3>
-                {isOwnView && (
-                  <button
-                    onClick={() => {
-                      setActionError(null);
-                      setEditingPortfolioId(null);
-                      setPortfolioTitle('');
-                      setPortfolioUrl('');
-                      setPortfolioModalOpen(true);
-                    }}
-                    className="text-xs text-[#70A1A8] font-semibold hover:underline cursor-pointer"
-                  >
-                    Manage
-                  </button>
-                )}
               </div>
 
               <div className="space-y-2">
@@ -893,17 +799,6 @@ export default function StudentProfilePage({
                   <Clock size={15} className="text-[#70A1A8]" />
                   <span>Availability & Preferences</span>
                 </h3>
-                {isOwnView && (
-                  <button
-                    onClick={() => {
-                      setTempWorkMode(profile.preferredWorkMode);
-                      setEditAvailabilityOpen(true);
-                    }}
-                    className="text-xs text-[#70A1A8] font-semibold hover:underline cursor-pointer"
-                  >
-                    Edit
-                  </button>
-                )}
               </div>
 
               <div className="space-y-3 text-xs">
@@ -952,359 +847,63 @@ export default function StudentProfilePage({
 
       </div>
 
-      {/* Edit Profile & Bio Modal */}
-      <Modal
+      <StudentProfileEditModal
         isOpen={editBioOpen}
         onClose={() => setEditBioOpen(false)}
-        title="Edit Student Profile"
-        description="Update your academic details and biography."
-        maxWidth="md"
-      >
-        <div className="text-left -mt-2 space-y-3">
-          <div>
-            <label className="text-xs font-semibold text-[#14334A] block mb-1">Full Name</label>
-            <input
-              type="text"
-              value={tempName}
-              onChange={(e) => setTempName(e.target.value)}
-              className="w-full bg-[#FAF9F6] text-xs text-[#183047] p-2.5 rounded-xl border border-[#E5E7EB] focus:border-[#70A1A8] outline-none"
-            />
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="text-xs font-semibold text-[#14334A] block mb-1">Institution</label>
-              <input
-                type="text"
-                value={tempInstitution}
-                onChange={(e) => setTempInstitution(e.target.value)}
-                className="w-full bg-[#FAF9F6] text-xs text-[#183047] p-2.5 rounded-xl border border-[#E5E7EB] focus:border-[#70A1A8] outline-none"
-              />
-            </div>
-            <div>
-              <label className="text-xs font-semibold text-[#14334A] block mb-1">Degree / Major</label>
-              <input
-                type="text"
-                value={tempDegree}
-                onChange={(e) => setTempDegree(e.target.value)}
-                className="w-full bg-[#FAF9F6] text-xs text-[#183047] p-2.5 rounded-xl border border-[#E5E7EB] focus:border-[#70A1A8] outline-none"
-              />
-            </div>
-          </div>
-          <div>
-            <label className="text-xs font-semibold text-[#14334A] block mb-1">Study Year (1-12)</label>
-            <input
-              type="number"
-              min={1}
-              max={12}
-              value={tempStudyYear}
-              onChange={(e) => setTempStudyYear(Number(e.target.value) || 1)}
-              className="w-full bg-[#FAF9F6] text-xs text-[#183047] p-2.5 rounded-xl border border-[#E5E7EB] focus:border-[#70A1A8] outline-none"
-            />
-          </div>
-          <div>
-            <label className="text-xs font-semibold text-[#14334A] block mb-1">Biography</label>
-            <textarea
-              rows={4}
-              value={tempBio}
-              onChange={(e) => setTempBio(e.target.value)}
-              className="w-full bg-[#FAF9F6] text-xs sm:text-sm text-[#183047] p-3 rounded-xl border border-[#E5E7EB] focus:border-[#70A1A8] outline-none"
-            />
-          </div>
-          <div className="flex justify-end gap-2 pt-2 border-t border-[#E5E7EB]">
-            <Button variant="outline-subtle" size="sm" onClick={() => setEditBioOpen(false)}>
-              Cancel
-            </Button>
-            <Button variant="primary" size="sm" onClick={() => void handleSaveBio()} disabled={isSaving}>
-              {isSaving ? 'Saving...' : 'Save Profile'}
-            </Button>
-          </div>
-        </div>
-      </Modal>
-
-      {/* Edit Availability Modal */}
-      <Modal
-        isOpen={editAvailabilityOpen}
-        onClose={() => setEditAvailabilityOpen(false)}
-        title="Availability & Work Preferences"
-        description="Let NGO coordinators know your weekly capacity."
-        maxWidth="md"
-      >
-        <div className="text-left -mt-2 space-y-4">
-          <div>
-            <label className="text-xs font-semibold text-[#14334A] block mb-1">
-              Weekly Hours Available (0–80)
-            </label>
-            <input
-              type="number"
-              min={0}
-              max={80}
-              value={tempAvailabilityHours}
-              onChange={(e) => setTempAvailabilityHours(e.target.value)}
-              className="w-full bg-[#FAF9F6] text-xs text-[#183047] p-2.5 rounded-xl border border-[#E5E7EB] focus:border-[#70A1A8] outline-none"
-            />
-          </div>
-
-          <div>
-            <label className="text-xs font-semibold text-[#14334A] block mb-1">
-              Preferred Format
-            </label>
-            <select
-              value={tempWorkMode}
-              onChange={(e) => setTempWorkMode(e.target.value as 'Remote' | 'Hybrid' | 'In-Person' | 'Flexible')}
-              className="w-full bg-[#FAF9F6] text-xs text-[#183047] p-2.5 rounded-xl border border-[#E5E7EB] focus:border-[#70A1A8] outline-none"
-            >
-              <option value="Remote">Remote</option>
-              <option value="Hybrid">Hybrid</option>
-              <option value="In-Person">In-Person</option>
-              <option value="Flexible">Flexible</option>
-            </select>
-          </div>
-
-          <div className="flex justify-end gap-2 pt-2 border-t border-[#E5E7EB]">
-            <Button variant="outline-subtle" size="sm" onClick={() => setEditAvailabilityOpen(false)}>
-              Cancel
-            </Button>
-            <Button variant="primary" size="sm" onClick={() => void handleSaveAvailability()} disabled={isSaving}>
-              {isSaving ? 'Saving...' : 'Save Settings'}
-            </Button>
-          </div>
-        </div>
-      </Modal>
-
-      {/* Manage Skills Modal */}
-      <Modal
-        isOpen={skillsModalOpen}
-        onClose={() => setSkillsModalOpen(false)}
-        title="Manage Skills"
-        description="Add or remove technical and domain skills."
-        maxWidth="md"
-      >
-        <div className="text-left -mt-2 space-y-4">
-          <form onSubmit={(e) => void handleAddSkill(e)} className="flex gap-2">
-            <input
-              type="text"
-              placeholder="e.g., React, Python, Field Research"
-              value={newSkillName}
-              onChange={(e) => setNewSkillName(e.target.value)}
-              className="flex-1 bg-[#FAF9F6] text-xs text-[#183047] p-2.5 rounded-xl border border-[#E5E7EB] focus:border-[#70A1A8] outline-none"
-            />
-            <Button type="submit" variant="primary" size="sm" disabled={isSaving || !newSkillName.trim()}>
-              Add
-            </Button>
-          </form>
-
-          <div className="flex flex-wrap gap-2">
-            {skillRecords.length === 0 ? (
-              <p className="text-xs text-[#94A3B8]">No skills yet.</p>
-            ) : (
-              skillRecords.map((sk) => (
-                <span
-                  key={sk.id}
-                  className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full bg-[#EBF4F5] text-[#14334A] border border-[#70A1A8]/30 font-medium"
-                >
-                  <span>{sk.skill_name}</span>
-                  <button
-                    type="button"
-                    onClick={() => void handleDeleteSkill(sk.id)}
-                    className="text-[#64748B] hover:text-[#B91C1C] cursor-pointer"
-                    title="Remove skill"
-                  >
-                    <Trash2 size={12} />
-                  </button>
-                </span>
-              ))
-            )}
-          </div>
-        </div>
-      </Modal>
-
-      {/* Manage Portfolio Links Modal */}
-      <Modal
-        isOpen={portfolioModalOpen}
-        onClose={() => setPortfolioModalOpen(false)}
-        title="Manage Portfolio Links"
-        description="Share your GitHub, live demos, or portfolio sites."
-        maxWidth="md"
-      >
-        <div className="text-left -mt-2 space-y-4">
-          <form onSubmit={(e) => void handleSavePortfolio(e)} className="space-y-2.5">
-            <input
-              type="text"
-              placeholder="Title (e.g., GitHub Repositories)"
-              value={portfolioTitle}
-              onChange={(e) => setPortfolioTitle(e.target.value)}
-              className="w-full bg-[#FAF9F6] text-xs text-[#183047] p-2.5 rounded-xl border border-[#E5E7EB] focus:border-[#70A1A8] outline-none"
-            />
-            <input
-              type="url"
-              placeholder="https://..."
-              value={portfolioUrl}
-              onChange={(e) => setPortfolioUrl(e.target.value)}
-              className="w-full bg-[#FAF9F6] text-xs text-[#183047] p-2.5 rounded-xl border border-[#E5E7EB] focus:border-[#70A1A8] outline-none"
-            />
-            <div className="flex justify-end gap-2">
-              {editingPortfolioId && (
-                <Button
-                  type="button"
-                  variant="outline-subtle"
-                  size="sm"
-                  onClick={() => {
-                    setEditingPortfolioId(null);
-                    setPortfolioTitle('');
-                    setPortfolioUrl('');
-                  }}
-                >
-                  Cancel Edit
-                </Button>
-              )}
-              <Button type="submit" variant="primary" size="sm" disabled={isSaving}>
-                {editingPortfolioId ? 'Update Link' : 'Add Link'}
-              </Button>
-            </div>
-          </form>
-
-          <div className="space-y-2 pt-2 border-t border-[#E5E7EB]">
-            {portfolioRecords.map((item) => (
-              <div
-                key={item.id}
-                className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[#FAF9F6] border border-[#E5E7EB] text-xs"
-              >
-                <div className="min-w-0">
-                  <div className="font-bold text-[#14334A] truncate">{item.title}</div>
-                  <div className="text-[11px] text-[#64748B] truncate">{item.url}</div>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditingPortfolioId(item.id);
-                      setPortfolioTitle(item.title);
-                      setPortfolioUrl(item.url);
-                    }}
-                    className="text-[#70A1A8] hover:underline font-semibold cursor-pointer"
-                  >
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleDeletePortfolio(item.id)}
-                    className="text-[#94A3B8] hover:text-[#B91C1C] cursor-pointer"
-                  >
-                    <Trash2 size={13} />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </Modal>
-
-      {/* Add Experience Modal */}
-      <Modal
-        isOpen={experienceModalOpen}
-        onClose={() => setExperienceModalOpen(false)}
-        title="Add Experience"
-        description="Document relevant civic, academic, or volunteer roles."
-        maxWidth="md"
-      >
-        <form onSubmit={(e) => void handleAddExperience(e)} className="text-left -mt-2 space-y-3">
-          <input
-            type="text"
-            required
-            placeholder="Role Title"
-            value={expRole}
-            onChange={(e) => setExpRole(e.target.value)}
-            className="w-full bg-[#FAF9F6] text-xs text-[#183047] p-2.5 rounded-xl border border-[#E5E7EB] focus:border-[#70A1A8] outline-none"
-          />
-          <input
-            type="text"
-            required
-            placeholder="Organization or Project"
-            value={expOrg}
-            onChange={(e) => setExpOrg(e.target.value)}
-            className="w-full bg-[#FAF9F6] text-xs text-[#183047] p-2.5 rounded-xl border border-[#E5E7EB] focus:border-[#70A1A8] outline-none"
-          />
-          <div className="grid grid-cols-2 gap-2">
-            <input
-              type="date"
-              value={expStart}
-              onChange={(e) => setExpStart(e.target.value)}
-              className="w-full bg-[#FAF9F6] text-xs text-[#183047] p-2.5 rounded-xl border border-[#E5E7EB] focus:border-[#70A1A8] outline-none"
-            />
-            <input
-              type="date"
-              disabled={expCurrent}
-              value={expEnd}
-              onChange={(e) => setExpEnd(e.target.value)}
-              className="w-full bg-[#FAF9F6] text-xs text-[#183047] p-2.5 rounded-xl border border-[#E5E7EB] focus:border-[#70A1A8] outline-none disabled:opacity-50"
-            />
-          </div>
-          <label className="flex items-center gap-2 text-xs text-[#14334A]">
-            <input
-              type="checkbox"
-              checked={expCurrent}
-              onChange={(e) => setExpCurrent(e.target.checked)}
-            />
-            <span>I currently work here</span>
-          </label>
-          <textarea
-            rows={3}
-            placeholder="Description of impact and deliverables..."
-            value={expDesc}
-            onChange={(e) => setExpDesc(e.target.value)}
-            className="w-full bg-[#FAF9F6] text-xs text-[#183047] p-2.5 rounded-xl border border-[#E5E7EB] focus:border-[#70A1A8] outline-none"
-          />
-          <div className="flex justify-end gap-2 pt-2 border-t border-[#E5E7EB]">
-            <Button type="button" variant="outline-subtle" size="sm" onClick={() => setExperienceModalOpen(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" variant="primary" size="sm" disabled={isSaving}>
-              {isSaving ? 'Adding...' : 'Add Experience'}
-            </Button>
-          </div>
-        </form>
-      </Modal>
-
-      {/* Add Certification Modal */}
-      <Modal
-        isOpen={certModalOpen}
-        onClose={() => setCertModalOpen(false)}
-        title="Add Certification"
-        description="Add verified credentials or academic certificates."
-        maxWidth="md"
-      >
-        <form onSubmit={(e) => void handleAddCertification(e)} className="text-left -mt-2 space-y-3">
-          <input
-            type="text"
-            required
-            placeholder="Certification Title"
-            value={certTitle}
-            onChange={(e) => setCertTitle(e.target.value)}
-            className="w-full bg-[#FAF9F6] text-xs text-[#183047] p-2.5 rounded-xl border border-[#E5E7EB] focus:border-[#70A1A8] outline-none"
-          />
-          <input
-            type="text"
-            placeholder="Issuer (e.g., Coursera, AWS)"
-            value={certIssuer}
-            onChange={(e) => setCertIssuer(e.target.value)}
-            className="w-full bg-[#FAF9F6] text-xs text-[#183047] p-2.5 rounded-xl border border-[#E5E7EB] focus:border-[#70A1A8] outline-none"
-          />
-          <input
-            type="date"
-            value={certDate}
-            onChange={(e) => setCertDate(e.target.value)}
-            className="w-full bg-[#FAF9F6] text-xs text-[#183047] p-2.5 rounded-xl border border-[#E5E7EB] focus:border-[#70A1A8] outline-none"
-          />
-          <div className="flex justify-end gap-2 pt-2 border-t border-[#E5E7EB]">
-            <Button type="button" variant="outline-subtle" size="sm" onClick={() => setCertModalOpen(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" variant="primary" size="sm" disabled={isSaving}>
-              {isSaving ? 'Adding...' : 'Add Certification'}
-            </Button>
-          </div>
-        </form>
-      </Modal>
+        editSection={editSection}
+        setEditSection={setEditSection}
+        isSaving={isSaving}
+        tempName={tempName}
+        setTempName={setTempName}
+        tempInstitution={tempInstitution}
+        setTempInstitution={setTempInstitution}
+        tempDegree={tempDegree}
+        setTempDegree={setTempDegree}
+        tempStudyYear={tempStudyYear}
+        setTempStudyYear={setTempStudyYear}
+        tempBio={tempBio}
+        setTempBio={setTempBio}
+        onSaveBio={() => void handleSaveBio()}
+        newSkillName={newSkillName}
+        setNewSkillName={setNewSkillName}
+        skillRecords={skillRecords}
+        onAddSkill={(e) => void handleAddSkill(e)}
+        onDeleteSkill={(id) => void handleDeleteSkill(id)}
+        expRole={expRole}
+        setExpRole={setExpRole}
+        expOrg={expOrg}
+        setExpOrg={setExpOrg}
+        expStart={expStart}
+        setExpStart={setExpStart}
+        expEnd={expEnd}
+        setExpEnd={setExpEnd}
+        expCurrent={expCurrent}
+        setExpCurrent={setExpCurrent}
+        expDesc={expDesc}
+        setExpDesc={setExpDesc}
+        onAddExperience={(e) => void handleAddExperience(e)}
+        certTitle={certTitle}
+        setCertTitle={setCertTitle}
+        certIssuer={certIssuer}
+        setCertIssuer={setCertIssuer}
+        certDate={certDate}
+        setCertDate={setCertDate}
+        onAddCertification={(e) => void handleAddCertification(e)}
+        portfolioTitle={portfolioTitle}
+        setPortfolioTitle={setPortfolioTitle}
+        portfolioUrl={portfolioUrl}
+        setPortfolioUrl={setPortfolioUrl}
+        editingPortfolioId={editingPortfolioId}
+        setEditingPortfolioId={setEditingPortfolioId}
+        portfolioRecords={portfolioRecords}
+        onSavePortfolio={(e) => void handleSavePortfolio(e)}
+        onDeletePortfolio={(id) => void handleDeletePortfolio(id)}
+        tempAvailabilityHours={tempAvailabilityHours}
+        setTempAvailabilityHours={setTempAvailabilityHours}
+        tempWorkMode={tempWorkMode}
+        setTempWorkMode={setTempWorkMode}
+        onSaveAvailability={() => void handleSaveAvailability()}
+      />
 
       {/* Privacy Settings Modal */}
       <Modal
@@ -1326,7 +925,7 @@ export default function StudentProfilePage({
             </div>
             <div className="flex items-center justify-between">
               <span className="font-semibold text-[#14334A]">Portfolio Links:</span>
-              <span className="text-[#14334A]">Public to verified NGOs</span>
+              <span className="text-[#14334A]">Public to verified NPOs</span>
             </div>
           </div>
           <p>

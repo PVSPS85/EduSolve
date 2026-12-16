@@ -14,6 +14,8 @@ interface DbApplicationRow {
   projects?: {
     id: string;
     title: string;
+    status?: string;
+    required_skills?: string[];
     organization_id: string;
     organizations?: {
       id: string;
@@ -24,11 +26,44 @@ interface DbApplicationRow {
     user_id: string;
     institution_name: string | null;
     degree: string | null;
+    preferred_work_mode?: string | null;
+    availability?: string | null;
+    availability_hours_per_week?: number | null;
+    city?: string | null;
+    country?: string | null;
+    portfolio_url?: string | null;
+    github_url?: string | null;
     profiles?: {
       id: string;
       display_name: string;
       avatar_path: string | null;
+      bio?: string | null;
     } | null;
+    student_skills?: Array<{
+      skill_name: string;
+      proficiency: string | null;
+    }>;
+    student_portfolio_items?: Array<{
+      id: string;
+      title: string;
+      description: string | null;
+      url: string;
+      technologies: string[];
+    }>;
+    student_experiences?: Array<{
+      id: string;
+      role_title: string;
+      organization_or_project: string;
+      start_date: string | null;
+      end_date: string | null;
+      description: string | null;
+    }>;
+    student_certifications?: Array<{
+      id: string;
+      title: string;
+      issuer: string | null;
+      issue_date: string | null;
+    }>;
   } | null;
 }
 
@@ -54,7 +89,7 @@ function formatDbError(message: string, code?: string): Error {
     return new Error('You have already submitted an application for this project.');
   }
   if (message.toLowerCase().includes('maximum team capacity')) {
-    return new Error('This project workspace has reached its maximum student team capacity.');
+    return new Error('This project workspace has reached its maximum developer team capacity.');
   }
   if (message.toLowerCase().includes('eligible application')) {
     return new Error('This student does not have an eligible application for assignment.');
@@ -63,11 +98,13 @@ function formatDbError(message: string, code?: string): Error {
 }
 
 function mapRowToSubmission(row: DbApplicationRow): ApplicationSubmission {
-  const profile = row.student_profiles?.profiles;
+  const sp = row.student_profiles;
+  const profile = sp?.profiles;
   const affiliationParts = [
-    row.student_profiles?.degree,
-    row.student_profiles?.institution_name,
+    sp?.degree,
+    sp?.institution_name,
   ].filter(Boolean);
+  const locationParts = [sp?.city, sp?.country].filter(Boolean);
 
   return {
     id: row.id,
@@ -75,13 +112,13 @@ function mapRowToSubmission(row: DbApplicationRow): ApplicationSubmission {
     projectTitle: row.projects?.title ?? 'Community Project',
     organization: row.projects?.organizations?.display_name ?? 'Community Partner',
     studentId: row.student_id,
-    studentName: profile?.display_name ?? 'Student Volunteer',
+    studentName: profile?.display_name ?? 'Professional Volunteer',
     studentEmail: 'Protected until workspace assignment',
     studentAvatar: profile?.avatar_path ?? undefined,
-    studentAffiliation: affiliationParts.join(' · ') || 'Collegiate Volunteer',
+    studentAffiliation: affiliationParts.join(' · ') || 'Professional Volunteer',
     introMessage: row.intro_message,
     selectedSkills: row.relevant_skills ?? [],
-    portfolioLink: row.portfolio_url ?? undefined,
+    portfolioLink: row.portfolio_url ?? sp?.portfolio_url ?? undefined,
     committedHoursWeekly: true,
     submittedAt: new Date(row.created_at).toLocaleDateString('en-US', {
       month: 'short',
@@ -90,6 +127,42 @@ function mapRowToSubmission(row: DbApplicationRow): ApplicationSubmission {
     }),
     status: mapApplicationStatusToLabel(row.status),
     rawStatus: row.status,
+    projectStatus: row.projects?.status,
+    projectRequiredSkills: row.projects?.required_skills ?? [],
+    studentBio: profile?.bio ?? undefined,
+    studentHeadline: sp?.institution_name ?? undefined,
+    studentDegree: sp?.degree ?? undefined,
+    studentInstitution: sp?.institution_name ?? undefined,
+    studentAvailability: sp?.availability ?? undefined,
+    studentHoursPerWeek: sp?.availability_hours_per_week ?? null,
+    studentWorkMode: sp?.preferred_work_mode ?? null,
+    studentLocation: locationParts.join(', ') || undefined,
+    studentGithubUrl: sp?.github_url ?? undefined,
+    studentSkills: (sp?.student_skills ?? []).map((s) => ({
+      name: s.skill_name,
+      proficiency: s.proficiency,
+    })),
+    studentPortfolioItems: (sp?.student_portfolio_items ?? []).map((p) => ({
+      id: p.id,
+      title: p.title,
+      description: p.description,
+      url: p.url,
+      technologies: p.technologies ?? [],
+    })),
+    studentExperiences: (sp?.student_experiences ?? []).map((e) => ({
+      id: e.id,
+      title: e.role_title,
+      organization: e.organization_or_project,
+      startDate: e.start_date,
+      endDate: e.end_date,
+      description: e.description,
+    })),
+    studentCertifications: (sp?.student_certifications ?? []).map((c) => ({
+      id: c.id,
+      name: c.title,
+      issuer: c.issuer,
+      issueDate: c.issue_date,
+    })),
   };
 }
 
@@ -120,12 +193,17 @@ export const applicationService = {
         `
         id, project_id, student_id, intro_message, relevant_skills, portfolio_url, status, created_at,
         projects!inner (
-          id, title, organization_id,
+          id, title, status, required_skills, organization_id,
           organizations ( id, display_name )
         ),
         student_profiles (
-          user_id, institution_name, degree,
-          profiles ( id, display_name, avatar_path )
+          user_id, institution_name, degree, preferred_work_mode, availability,
+          availability_hours_per_week, city, country, portfolio_url, github_url,
+          profiles ( id, display_name, avatar_path, bio ),
+          student_skills ( skill_name, proficiency ),
+          student_portfolio_items ( id, title, description, url, technologies ),
+          student_experiences ( id, role_title, organization_or_project, start_date, end_date, description ),
+          student_certifications ( id, title, issuer, issue_date )
         )
       `,
       )
@@ -171,16 +249,23 @@ export const applicationService = {
 
   async decideApplication(
     applicationId: string,
-    decision: 'under_review' | 'declined',
+    decision: 'under_review' | 'accepted' | 'declined',
     note?: string,
+    requestInfo?: boolean,
   ): Promise<{ id: string; status: DbApplicationStatus }> {
     const res = await invokeEdgeFunction<
       { application: { id: string; status: DbApplicationStatus } },
-      { application_id: string; decision: 'under_review' | 'declined'; note?: string | null }
+      {
+        application_id: string;
+        decision: 'under_review' | 'accepted' | 'declined';
+        note?: string | null;
+        request_info?: boolean;
+      }
     >('application-decision', {
       application_id: applicationId,
       decision,
       note: note ?? null,
+      ...(requestInfo ? { request_info: true } : {}),
     });
     return res.application;
   },

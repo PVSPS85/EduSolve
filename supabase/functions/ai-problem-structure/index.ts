@@ -45,22 +45,53 @@ const FrontendRequestSchema = z.object({
     .trim()
     .min(20, 'Problem statement must be at least 20 characters.')
     .max(10000, 'Problem statement cannot exceed 10,000 characters.'),
+  desired_completion_date: z.string().trim().max(40).optional().nullable(),
+  additional_context: z.string().trim().max(3000).optional().nullable(),
 });
 
 // Response structure matching FastAPI AiProblemStructureResponse
 interface AiProblemStructureResponse {
   suggested_title: string;
   short_description: string;
+  problem_statement_refined: string;
+  expected_solution: string;
+  technical_approach: string;
   objectives: string[];
   required_skills: string[];
+  recommended_roles: string[];
+  suggested_team_size_min: number;
+  suggested_team_size_max: number;
+  estimated_duration_weeks: number;
+  estimated_weekly_hours: number;
+  deadline_feasibility: 'feasible' | 'tight' | 'infeasible' | 'unspecified';
+  deadline_feasibility_notes: string;
+  recommended_work_mode: 'remote' | 'hybrid' | 'onsite';
+  work_mode_rationale: string;
+  intended_beneficiaries: string;
+  target_population: string;
+  expected_social_impact: string;
   deliverables: string[];
+  milestones: string[];
+  completion_criteria: string[];
   constraints_to_clarify: string[];
   risks: string[];
+  recommendation_rationale: string;
+  assumptions_and_uncertainties: string[];
   disclaimer: string;
 }
 
 const DEFAULT_ADVISORY_DISCLAIMER =
-  'AI assistance is an advisory draft. NGO representatives must review and approve all objectives, deliverables, and skill requirements before publishing the project.';
+  'AI assistance is an advisory draft. Organization representatives must review, edit, and approve all estimates, deliverables, and requirements before publishing.';
+
+function asStringArray(value: unknown, maxItems: number): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.slice(0, maxItems).map((s) => String(s).trim()).filter(Boolean);
+}
+
+function asBoundedInt(value: unknown, fallback: number, min: number, max: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+  return Math.min(max, Math.max(min, Math.round(value)));
+}
 
 /**
  * Validates that raw data returned by internal AI service conforms to AiProblemStructureResponse.
@@ -125,14 +156,54 @@ function validateAiProblemStructureResponse(data: unknown): AiProblemStructureRe
     throw new Error("Missing or invalid 'disclaimer' string in AI response.");
   }
 
+  const teamMin = asBoundedInt(obj.suggested_team_size_min, 2, 1, 20);
+  const teamMax = Math.max(teamMin, asBoundedInt(obj.suggested_team_size_max, 4, 1, 20));
+  const feasibilityRaw = typeof obj.deadline_feasibility === 'string' ? obj.deadline_feasibility : 'unspecified';
+  const deadline_feasibility: AiProblemStructureResponse['deadline_feasibility'] =
+    feasibilityRaw === 'feasible' ||
+    feasibilityRaw === 'tight' ||
+    feasibilityRaw === 'infeasible' ||
+    feasibilityRaw === 'unspecified'
+      ? feasibilityRaw
+      : 'unspecified';
+  const workModeRaw = typeof obj.recommended_work_mode === 'string' ? obj.recommended_work_mode : 'remote';
+  const recommended_work_mode: AiProblemStructureResponse['recommended_work_mode'] =
+    workModeRaw === 'remote' || workModeRaw === 'hybrid' || workModeRaw === 'onsite'
+      ? workModeRaw
+      : 'remote';
+
   return {
     suggested_title: obj.suggested_title.trim(),
     short_description: obj.short_description.trim(),
-    objectives: obj.objectives.map((s) => String(s).trim()).filter(Boolean),
-    required_skills: obj.required_skills.map((s) => String(s).trim()).filter(Boolean),
-    deliverables: obj.deliverables.map((s) => String(s).trim()).filter(Boolean),
-    constraints_to_clarify: obj.constraints_to_clarify.map((s) => String(s).trim()).filter(Boolean),
-    risks: obj.risks.map((s) => String(s).trim()).filter(Boolean),
+    problem_statement_refined:
+      typeof obj.problem_statement_refined === 'string' ? obj.problem_statement_refined.trim() : '',
+    expected_solution: typeof obj.expected_solution === 'string' ? obj.expected_solution.trim() : '',
+    technical_approach: typeof obj.technical_approach === 'string' ? obj.technical_approach.trim() : '',
+    objectives: asStringArray(obj.objectives, 10),
+    required_skills: asStringArray(obj.required_skills, 20),
+    recommended_roles: asStringArray(obj.recommended_roles, 10),
+    suggested_team_size_min: teamMin,
+    suggested_team_size_max: teamMax,
+    estimated_duration_weeks: asBoundedInt(obj.estimated_duration_weeks, 6, 1, 52),
+    estimated_weekly_hours: asBoundedInt(obj.estimated_weekly_hours, 5, 1, 40),
+    deadline_feasibility,
+    deadline_feasibility_notes:
+      typeof obj.deadline_feasibility_notes === 'string' ? obj.deadline_feasibility_notes.trim() : '',
+    recommended_work_mode,
+    work_mode_rationale: typeof obj.work_mode_rationale === 'string' ? obj.work_mode_rationale.trim() : '',
+    intended_beneficiaries:
+      typeof obj.intended_beneficiaries === 'string' ? obj.intended_beneficiaries.trim() : '',
+    target_population: typeof obj.target_population === 'string' ? obj.target_population.trim() : '',
+    expected_social_impact:
+      typeof obj.expected_social_impact === 'string' ? obj.expected_social_impact.trim() : '',
+    deliverables: asStringArray(obj.deliverables, 15),
+    milestones: asStringArray(obj.milestones, 10),
+    completion_criteria: asStringArray(obj.completion_criteria, 10),
+    constraints_to_clarify: asStringArray(obj.constraints_to_clarify, 15),
+    risks: asStringArray(obj.risks, 15),
+    recommendation_rationale:
+      typeof obj.recommendation_rationale === 'string' ? obj.recommendation_rationale.trim() : '',
+    assumptions_and_uncertainties: asStringArray(obj.assumptions_and_uncertainties, 15),
     disclaimer: obj.disclaimer.trim() || DEFAULT_ADVISORY_DISCLAIMER,
   };
 }
@@ -227,10 +298,16 @@ Deno.serve(async (req: Request) => {
       : [];
 
     // 4. Construct strictly conforming AI payload
-    const aiPayload = {
+    const aiPayload: Record<string, unknown> = {
       problem_statement: body.problem_statement,
       organization_focus_areas: focusAreas,
     };
+    if (body.desired_completion_date) {
+      aiPayload.desired_completion_date = body.desired_completion_date;
+    }
+    if (body.additional_context) {
+      aiPayload.additional_context = body.additional_context;
+    }
 
     // 5. Call internal AI service
     // CrewAI multi-agent problem scoping (3 sequential agents + 1 synthesis) takes ~90-100s

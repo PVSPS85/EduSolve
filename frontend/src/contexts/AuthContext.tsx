@@ -12,14 +12,17 @@ interface AuthContextValue {
   organization: ResolvedProfileState['organization'];
   profileCompleted: boolean;
   isLoading: boolean;
+  isPasswordRecovery: boolean;
   error: string | null;
   loginWithPassword: (
     email: string,
     password: string,
     expectedRole?: 'student' | 'ngo',
+    captchaToken?: string,
   ) => Promise<ResolvedProfileState>;
   logout: () => Promise<void>;
   refreshProfile: () => Promise<void>;
+  clearPasswordRecovery: () => void;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -35,6 +38,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     organization: null,
   });
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isPasswordRecovery, setIsPasswordRecovery] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
   const loadProfileForSession = useCallback(async (activeSession: Session | null) => {
@@ -89,6 +93,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       data: { subscription },
     } = supabase.auth.onAuthStateChange(async (event, newSession) => {
       if (!mounted) return;
+      if (event === 'PASSWORD_RECOVERY') {
+        setIsPasswordRecovery(true);
+      }
       if (event === 'TOKEN_REFRESHED') {
         // Keep current page, role, and profile intact during silent token refresh
         if (newSession) {
@@ -108,8 +115,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [loadProfileForSession]);
 
   const loginWithPassword = useCallback(
-    async (email: string, password: string, expectedRole?: 'student' | 'ngo') => {
-      const res = await authService.signInWithPassword(email, password, expectedRole);
+    async (
+      email: string,
+      password: string,
+      expectedRole?: 'student' | 'ngo',
+      captchaToken?: string,
+    ) => {
+      const res = await authService.signInWithPassword(
+        email,
+        password,
+        expectedRole,
+        captchaToken,
+      );
       setSession(res.session);
       setUser(res.user);
       setResolved(res.resolved);
@@ -123,6 +140,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await authService.logout();
     setSession(null);
     setUser(null);
+    setIsPasswordRecovery(false);
     setResolved({
       role: null,
       displayName: '',
@@ -137,6 +155,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await loadProfileForSession(data.session);
   }, [loadProfileForSession]);
 
+  const clearPasswordRecovery = useCallback(() => {
+    setIsPasswordRecovery(false);
+  }, []);
+
   return (
     <AuthContext.Provider
       value={{
@@ -148,10 +170,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         organization: resolved.organization,
         profileCompleted: resolved.profileCompleted,
         isLoading,
+        isPasswordRecovery,
         error,
         loginWithPassword,
         logout,
         refreshProfile,
+        clearPasswordRecovery,
       }}
     >
       {children}

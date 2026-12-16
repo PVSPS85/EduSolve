@@ -262,10 +262,6 @@ export default function ProjectWorkspacePage({
   };
 
   const handleTabChange = (tab: WorkspaceTabId) => {
-    if (tab === 'messages') {
-      onNavigateMessages();
-      return;
-    }
     setActiveTab(tab);
   };
 
@@ -280,7 +276,7 @@ export default function ProjectWorkspacePage({
         onBackToFeed={onBackToFeed}
         onOpenMessages={onNavigateMessages}
         onStartCall={onStartCall}
-        onSubmitDailyProgress={() => setActiveTab('progress')}
+        onSubmitDailyProgress={() => setActiveTab('github')}
       />
 
       {/* 2. Workspace Navigation Tabs (Overview, Tasks, Files, Team, Updates) */}
@@ -370,12 +366,13 @@ export default function ProjectWorkspacePage({
 
         {activeTab === 'github' && (
           <WorkspaceGithubTab
+            workspaceId={project.id}
             connected={project.githubConnected}
             repository={project.githubRepository}
             events={project.githubEvents}
             dailyProgress={project.dailyProgress}
             updates={project.updates}
-            onConnect={handleGithubConnect}
+            onRefreshWorkspace={refreshWorkspace}
           />
         )}
 

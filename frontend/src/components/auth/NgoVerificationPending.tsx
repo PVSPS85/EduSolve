@@ -1,7 +1,7 @@
 import React from 'react';
 import AuthLayout from './AuthLayout';
 import Button from '../ui/Button';
-import { ShieldCheck, CheckCircle2, Clock, FileCheck, ArrowRight, Building2, AlertTriangle } from '../icons';
+import { ShieldCheck, CheckCircle2, Clock, FileCheck, ArrowRight, Building2, AlertTriangle } from "../ui/icons";
 
 export interface NgoVerificationPendingProps {
   organizationName?: string;
@@ -42,7 +42,7 @@ export default function NgoVerificationPending({
       step: '4',
       title: 'Project Publishing Workspace Access',
       status: 'Locked Until Approval',
-      desc: 'Access to post community briefs and review student volunteer squad applications.',
+      desc: 'Access to post community briefs and review professional squad applications.',
       upcoming: true,
     },
   ];

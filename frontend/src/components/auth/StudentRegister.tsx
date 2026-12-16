@@ -1,14 +1,17 @@
 import React, { useState } from 'react';
 import AuthLayout from './AuthLayout';
-import Input from './Input';
-import PasswordInput from './PasswordInput';
-import Select from './Select';
-import Checkbox from './Checkbox';
-import AlertBanner from './AlertBanner';
+import Input from "../ui/Input";
+import PasswordInput from "../ui/PasswordInput";
+import PasswordStrengthIndicator from './PasswordStrengthIndicator';
+import Select from "../ui/Select";
+import Checkbox from "../ui/Checkbox";
+import AlertBanner from "../ui/AlertBanner";
+import TurnstileWidget, { isTurnstileConfigured } from './TurnstileWidget';
 import Button from '../ui/Button';
-import { User, Mail, School, ArrowRight, GoogleIcon } from '../icons';
+import { User, Mail, School, ArrowRight } from "../ui/icons";
 import { StudentRegistrationData } from '../../types';
 import { authService } from '../../services/authService';
+import { getPasswordValidationError } from '../../utils/passwordPolicy';
 
 export interface StudentRegisterProps {
   onNavigateHome: () => void;
@@ -37,6 +40,9 @@ export default function StudentRegister({
   const [errors, setErrors] = useState<Partial<Record<keyof StudentRegistrationData, string>>>({});
   const [existingAccountError, setExistingAccountError] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaError, setCaptchaError] = useState<string | undefined>();
+  const [captchaResetSignal, setCaptchaResetSignal] = useState(0);
 
   const degreeOptions = [
     { value: 'computer-science', label: 'B.Tech / B.S. in Computer Science or Engineering' },
@@ -64,7 +70,7 @@ export default function StudentRegister({
     }
 
     if (!formData.email.trim()) {
-      newErrors.email = 'Please enter your student or university email';
+      newErrors.email = 'Please enter your professional email';
     } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) {
       newErrors.email = 'Please provide a valid email format';
     }
@@ -73,10 +79,9 @@ export default function StudentRegister({
       newErrors.institution = 'Please enter your college or institution name';
     }
 
-    if (!formData.password) {
-      newErrors.password = 'Please create a password';
-    } else if (formData.password.length < 8) {
-      newErrors.password = 'Password must be at least 8 characters with letters & numbers';
+    const passwordError = getPasswordValidationError(formData.password);
+    if (passwordError) {
+      newErrors.password = passwordError;
     }
 
     if (!formData.confirmPassword) {
@@ -86,7 +91,7 @@ export default function StudentRegister({
     }
 
     if (!formData.acceptTerms) {
-      newErrors.acceptTerms = 'You must accept the Terms of Service and Privacy Policy';
+      newErrors.acceptTerms = 'You must accept the Terms & Conditions and Privacy Policy';
     }
 
     setErrors(newErrors);
@@ -99,12 +104,18 @@ export default function StudentRegister({
 
     if (!validate()) return;
 
+    if (isTurnstileConfigured && !captchaToken) {
+      setCaptchaError('Please complete the security verification challenge.');
+      return;
+    }
+
     setIsLoading(true);
 
     try {
-      await authService.studentRegister(formData);
+      await authService.studentRegister(formData, captchaToken || undefined);
       onRegistrationSuccess(formData);
     } catch (err) {
+      setCaptchaResetSignal((prev) => prev + 1);
       const msg = err instanceof Error ? err.message : '';
       if (msg.toLowerCase().includes('already') || msg.toLowerCase().includes('registered')) {
         setExistingAccountError(true);
@@ -116,23 +127,6 @@ export default function StudentRegister({
     }
   };
 
-  const handleGoogleSignUp = () => {
-    setIsLoading(true);
-    setTimeout(() => {
-      setIsLoading(false);
-      onRegistrationSuccess({
-        fullName: 'Jordan Taylor',
-        email: 'jordan.taylor@university.edu',
-        institution: 'Metropolitan University',
-        degree: 'computer-science',
-        studyYear: '3rd-year',
-        password: 'Google#OAuth2026',
-        confirmPassword: 'Google#OAuth2026',
-        acceptTerms: true,
-      });
-    }, 600);
-  };
-
   return (
     <AuthLayout
       role="student"
@@ -140,7 +134,7 @@ export default function StudentRegister({
       subtitle="Use your skills to create meaningful change."
       onNavigateHome={onNavigateHome}
       onSwitchRole={onNavigateNgoRegister}
-      switchRoleLabel="Register as NGO Partner"
+      switchRoleLabel="Register as NPO Partner"
     >
       <form onSubmit={handleSubmit} className="space-y-4" noValidate>
         {/* Existing Account Banner */}
@@ -261,19 +255,37 @@ export default function StudentRegister({
           />
         </div>
 
+        {/* Real-time Password Strength & Checklist */}
+        <PasswordStrengthIndicator
+          password={formData.password}
+          confirmPassword={formData.confirmPassword}
+        />
+
         {/* Acceptance of Terms & Privacy */}
         <div className="pt-1">
           <Checkbox
             label={
               <span>
                 I agree to the{' '}
-                <span className="font-semibold text-[#14334A] underline cursor-pointer">
-                  Terms of Service
-                </span>{' '}
+                <a
+                  href="/terms"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={(e) => e.stopPropagation()}
+                  className="font-semibold text-[#14334A] underline hover:text-[#1E4663]"
+                >
+                  Terms &amp; Conditions
+                </a>{' '}
                 and acknowledge the{' '}
-                <span className="font-semibold text-[#14334A] underline cursor-pointer">
+                <a
+                  href="/privacy"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={(e) => e.stopPropagation()}
+                  className="font-semibold text-[#14334A] underline hover:text-[#1E4663]"
+                >
                   Privacy Policy
-                </span>
+                </a>
                 .
               </span>
             }
@@ -285,6 +297,16 @@ export default function StudentRegister({
             error={errors.acceptTerms}
           />
         </div>
+
+        {/* Cloudflare Turnstile CAPTCHA */}
+        <TurnstileWidget
+          onTokenChange={(token) => {
+            setCaptchaToken(token);
+            if (token) setCaptchaError(undefined);
+          }}
+          resetSignal={captchaResetSignal}
+          error={captchaError}
+        />
 
         {/* Submit Button */}
         <div className="pt-2">
@@ -303,31 +325,9 @@ export default function StudentRegister({
             }
             className="justify-center shadow-md py-3"
           >
-            {isLoading ? 'Creating Account...' : 'Create Student Account'}
+            {isLoading ? 'Creating Account...' : 'Create Professional Account'}
           </Button>
         </div>
-
-        {/* Optional Google Social Sign Up */}
-        <div className="relative my-3">
-          <div className="absolute inset-0 flex items-center">
-            <div className="w-full border-t border-[#E5E7EB]" />
-          </div>
-          <div className="relative flex justify-center text-xs">
-            <span className="bg-white px-3 text-[#94A3B8] uppercase tracking-wider font-medium">
-              or sign up with
-            </span>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          onClick={handleGoogleSignUp}
-          disabled={isLoading}
-          className="w-full inline-flex items-center justify-center gap-2.5 py-2.5 px-4 rounded-xl border border-[#E5E7EB] bg-white text-xs sm:text-sm font-semibold text-[#183047] hover:bg-[#FAF9F6] hover:border-[#C8B294] transition-all duration-200 cursor-pointer shadow-2xs"
-        >
-          <GoogleIcon size={18} />
-          <span>Sign up with Google</span>
-        </button>
 
         {/* Footer Navigation Links */}
         <div className="pt-3 border-t border-[#F1F5F9] space-y-1.5 text-center text-xs">

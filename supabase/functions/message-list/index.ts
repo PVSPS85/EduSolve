@@ -56,6 +56,8 @@ Deno.serve(async (req: Request) => {
         reply_to_id,
         created_at,
         edited_at,
+        encryption_version,
+        sender_device_id,
         message_attachments (
           id,
           storage_path,

@@ -5,7 +5,7 @@ import { projectService } from '../../services/projectService';
 import { applicationService } from '../../services/applicationService';
 import Modal from '../ui/Modal';
 import Button from '../ui/Button';
-import AlertBanner from '../auth/AlertBanner';
+import AlertBanner from "../ui/AlertBanner";
 import {
   Building2,
   CheckCircle2,
@@ -13,7 +13,7 @@ import {
   FileText,
   ShieldCheck,
   UserCheck,
-} from '../icons';
+} from "../ui/icons";
 
 interface AssignProjectDialogProps {
   isOpen: boolean;
@@ -47,7 +47,7 @@ export default function AssignProjectDialog({
       .fetchOrganizationProjects(organization.id, true)
       .then((list) => {
         setLoadedProjects(
-          list.filter((p) => p.status === 'published' || p.status === 'in_progress'),
+          list.filter((p) => p.status === 'published'),
         );
       })
       .catch(() => {});
@@ -127,7 +127,7 @@ export default function AssignProjectDialog({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title={success ? 'Project Assigned Successfully' : 'Assign Project to Student'}
+      title={success ? 'Project Assigned Successfully' : 'Assign Project to Professional'}
       description={
         success
           ? 'Your project workspace has been created. You and the assigned student can now collaborate, manage tasks and track progress.'
@@ -256,7 +256,7 @@ export default function AssignProjectDialog({
             />
             <span>
               <strong className="block mb-0.5">Confirm private workspace creation</strong>
-              Assigning this project creates workspace access for the selected student and authorized NGO representative.
+              Assigning this project creates workspace access for the selected professional and authorized NPO representative.
             </span>
           </label>
 

@@ -12,7 +12,7 @@ import {
   X,
   Eye,
   Info,
-} from '../icons';
+} from "../ui/icons";
 
 // 1. First-Chat Privacy Notice Component
 export interface FirstChatNoticeProps {
@@ -36,7 +36,7 @@ export function FirstChatNotice({ onAcknowledge, userRole = 'student' }: FirstCh
       </div>
 
       <p className="text-[#183047] leading-relaxed">
-        Both student volunteers and non-profit coordinators are protected by EduSolve safety policies. Please review these essential guidelines before beginning your conversation:
+        Both professionals and non-profit coordinators are protected by EduSolve safety policies. Please review these essential guidelines before beginning your conversation:
       </p>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1 text-[11px]">

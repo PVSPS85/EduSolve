@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import AuthLayout from './AuthLayout';
-import Input from './Input';
+import Input from "../ui/Input";
 import Button from '../ui/Button';
-import AlertBanner from './AlertBanner';
-import { Mail, ArrowRight, ArrowLeft, KeyRound } from '../icons';
+import AlertBanner from "../ui/AlertBanner";
+import TurnstileWidget, { isTurnstileConfigured } from './TurnstileWidget';
+import { Mail, ArrowRight, ArrowLeft, KeyRound } from "../ui/icons";
 import { authService } from '../../services/authService';
 
 export interface ForgotPasswordScreenProps {
@@ -23,6 +24,9 @@ export default function ForgotPasswordScreen({
   const [email, setEmail] = useState('');
   const [error, setError] = useState<string | undefined>();
   const [isLoading, setIsLoading] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaError, setCaptchaError] = useState<string | undefined>();
+  const [captchaResetSignal, setCaptchaResetSignal] = useState(0);
 
   const isStudent = role === 'student';
 
@@ -43,12 +47,18 @@ export default function ForgotPasswordScreen({
     e.preventDefault();
     if (!validate()) return;
 
+    if (isTurnstileConfigured && !captchaToken) {
+      setCaptchaError('Please complete the security verification challenge.');
+      return;
+    }
+
     setIsLoading(true);
 
     try {
-      await authService.requestPasswordReset(email);
+      await authService.requestPasswordReset(email, captchaToken || undefined);
       onResetRequested(email, role);
     } catch (err) {
+      setCaptchaResetSignal((prev) => prev + 1);
       setError(err instanceof Error ? err.message : 'Unable to send password reset email.');
     } finally {
       setIsLoading(false);
@@ -62,7 +72,7 @@ export default function ForgotPasswordScreen({
       subtitle="Enter your registered email address and we'll send you instructions to regain access."
       onNavigateHome={onNavigateHome}
       onSwitchRole={() => setRole(isStudent ? 'ngo' : 'student')}
-      switchRoleLabel={isStudent ? 'Switch to NGO Recovery' : 'Switch to Student Recovery'}
+      switchRoleLabel={isStudent ? 'Switch to NPO Recovery' : 'Switch to Professional Recovery'}
     >
       <form onSubmit={handleSubmit} className="space-y-4 text-left" noValidate>
         {/* Role Segmented Selector */}
@@ -76,7 +86,7 @@ export default function ForgotPasswordScreen({
                 : 'text-[#64748B] hover:text-[#14334A]'
             }`}
           >
-            Student Account
+            Professional Account
           </button>
           <button
             type="button"
@@ -87,13 +97,13 @@ export default function ForgotPasswordScreen({
                 : 'text-[#64748B] hover:text-[#14334A]'
             }`}
           >
-            NGO Partner Account
+            NPO Partner Account
           </button>
         </div>
 
         {/* Email Input */}
         <Input
-          label={isStudent ? 'Student University Email' : 'Official Organization Email'}
+          label={isStudent ? 'Professional Email' : 'Official Organization Email'}
           type="email"
           required
           autoComplete="email"
@@ -106,6 +116,16 @@ export default function ForgotPasswordScreen({
           leftIcon={<Mail size={16} />}
           helperText="We will send a secure password reset link to this address"
           error={error}
+        />
+
+        {/* Cloudflare Turnstile CAPTCHA */}
+        <TurnstileWidget
+          onTokenChange={(token) => {
+            setCaptchaToken(token);
+            if (token) setCaptchaError(undefined);
+          }}
+          resetSignal={captchaResetSignal}
+          error={captchaError}
         />
 
         {/* Submit Button */}
@@ -137,7 +157,7 @@ export default function ForgotPasswordScreen({
             className="inline-flex items-center gap-1.5 font-semibold text-[#14334A] hover:text-[#70A1A8] hover:underline cursor-pointer"
           >
             <ArrowLeft size={14} />
-            <span>Return to {isStudent ? 'Student Sign In' : 'NGO Sign In'}</span>
+            <span>Return to {isStudent ? 'Professional Sign In' : 'NPO Sign In'}</span>
           </button>
         </div>
       </form>

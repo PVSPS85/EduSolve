@@ -14,15 +14,15 @@ export default function PolicyModal({ isOpen, onClose, policyName }: PolicyModal
     switch (policyName) {
       case 'Privacy Policy':
         return {
-          title: 'Privacy Policy & Student Data Protection',
-          description: 'EduSolve is committed to safeguarding student volunteer and community organization privacy.',
+          title: 'Privacy Policy & Professional Data Protection',
+          description: 'EduSolve is committed to safeguarding professional and community organization privacy.',
           body: (
             <div className="space-y-4 text-xs text-[#64748B] leading-relaxed">
               <p>
                 <strong>1. Information Collection:</strong> During Phase 1, EduSolve only collects voluntary contact information for pilot notifications. In subsequent phases, student academic records and non-profit registration documents are processed solely for verification and project matching.
               </p>
               <p>
-                <strong>2. Contact Shielding:</strong> Personal telephone numbers, home addresses, and private student profiles are never shared publicly or sold to third-party commercial entities.
+                <strong>2. Contact Shielding:</strong> Personal telephone numbers, home addresses, and private professional profiles are never shared publicly or sold to third-party commercial entities.
               </p>
               <p>
                 <strong>3. Workspace Security:</strong> Project collaboration occurs in controlled team environments where communications are retained solely for safety and delivery verification.
@@ -33,7 +33,7 @@ export default function PolicyModal({ isOpen, onClose, policyName }: PolicyModal
       case 'Terms of Service':
         return {
           title: 'Terms of Service & Collaboration Guidelines',
-          description: 'Standards governing student volunteer participation and community organization brief submissions.',
+          description: 'Standards governing professional participation and community organization brief submissions.',
           body: (
             <div className="space-y-4 text-xs text-[#64748B] leading-relaxed">
               <p>
@@ -61,7 +61,7 @@ export default function PolicyModal({ isOpen, onClose, policyName }: PolicyModal
                 <strong>2. Community Alignment:</strong> Projects must focus on educational enhancement, digital literacy, youth mentorship, or civic resource access.
               </p>
               <p>
-                <strong>3. Scoping Feasibility:</strong> Each brief is reviewed by EduSolve coordinators to ensure work is achievable within 4 to 6 weeks by student volunteers without exploitation.
+                <strong>3. Scoping Feasibility:</strong> Each brief is reviewed by EduSolve coordinators to ensure work is achievable within 4 to 6 weeks by professionals without exploitation.
               </p>
             </div>
           ),
@@ -102,12 +102,7 @@ export default function PolicyModal({ isOpen, onClose, policyName }: PolicyModal
       maxWidth="md"
     >
       <div>
-        <div className="mb-6">{content.body}</div>
-        <div className="pt-4 border-t border-[#E5E7EB] flex justify-end">
-          <Button variant="primary" size="sm" onClick={onClose}>
-            Close
-          </Button>
-        </div>
+        <div>{content.body}</div>
       </div>
     </Modal>
   );

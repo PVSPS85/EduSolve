@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useNavigate } from 'react-router';
 import {
   Compass,
   Bookmark,
@@ -15,7 +16,7 @@ import {
   FileText,
   Folder,
   Briefcase,
-} from '../icons';
+} from "../ui/icons";
 import Button from '../ui/Button';
 import NotificationBell from '../ui/NotificationBell';
 
@@ -55,6 +56,7 @@ export default function FeedHeader({
   isSavedFilterActive,
 }: FeedHeaderProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const navigate = useNavigate();
   const isStudent = userRole === 'student';
 
   return (
@@ -90,35 +92,11 @@ export default function FeedHeader({
             {/* Desktop Navigation Links */}
             <nav className="hidden lg:flex items-center gap-1 pl-4 border-l border-[#E5E7EB]">
               <button
-                onClick={onNavigateHome}
-                className="px-3 py-1.5 rounded-lg text-xs font-semibold text-[#64748B] hover:text-[#14334A] hover:bg-[#FAF9F6] transition-colors cursor-pointer"
-              >
-                Home
-              </button>
-
-              <button
                 className="px-3 py-1.5 rounded-lg text-xs font-bold text-[#14334A] bg-[#EBF4F5] text-[#1E4663] transition-colors cursor-pointer flex items-center gap-1.5"
               >
                 <Compass size={14} className="text-[#70A1A8]" />
                 <span>Explore Projects</span>
               </button>
-
-              {isStudent && <button
-                onClick={onOpenSaved}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5 ${
-                  isSavedFilterActive
-                    ? 'bg-[#FAF3E5] text-[#836527] font-bold border border-[#EDD7AE]'
-                    : 'text-[#64748B] hover:text-[#14334A] hover:bg-[#FAF9F6]'
-                }`}
-              >
-                {isSavedFilterActive ? <BookmarkFilled size={14} className="text-[#836527]" /> : <Bookmark size={14} />}
-                <span>Saved Projects</span>
-                {savedCount > 0 && (
-                  <span className="ml-0.5 px-1.5 py-0.2 rounded-full text-[10px] bg-[#14334A] text-white font-mono">
-                    {savedCount}
-                  </span>
-                )}
-              </button>}
 
               {!isStudent && (
                 <button
@@ -177,41 +155,8 @@ export default function FeedHeader({
               </Button>
             )}
 
-            {/* Role Switcher Pill */}
-            {isAuthenticated && (
-              <div className="flex items-center bg-[#FAF9F6] border border-[#E5E7EB] rounded-xl p-1 shadow-2xs">
-              <button
-                type="button"
-                onClick={onToggleRole}
-                className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 ${
-                  isStudent
-                    ? 'bg-[#14334A] text-white shadow-2xs'
-                    : 'text-[#64748B] hover:text-[#14334A]'
-                }`}
-                title="Switch to Student Volunteer View"
-              >
-                <User size={12} />
-                <span>Student</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={onToggleRole}
-                className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 ${
-                  !isStudent
-                    ? 'bg-[#836527] text-white shadow-2xs'
-                    : 'text-[#64748B] hover:text-[#14334A]'
-                }`}
-                title="Switch to Verified NGO Partner View"
-              >
-                <Building2 size={12} />
-                <span>NGO Partner</span>
-              </button>
-              </div>
-            )}
-
             {/* Notifications Bell (Authenticated Users) */}
-            {isAuthenticated && <NotificationBell />}
+            {isAuthenticated && <NotificationBell onNavigatePath={(path) => navigate(path)} />}
 
             {/* Profile Avatar Button */}
             <button
@@ -254,16 +199,6 @@ export default function FeedHeader({
             </Button>
           )}
 
-          <button
-            onClick={() => {
-              setMobileMenuOpen(false);
-              onNavigateHome();
-            }}
-            className="w-full text-left px-3 py-2 rounded-lg text-sm font-medium text-[#183047] hover:bg-[#FAF9F6]"
-          >
-            Home
-          </button>
-
           {!isStudent && (
             <button
               onClick={() => {
@@ -275,21 +210,6 @@ export default function FeedHeader({
               My Projects
             </button>
           )}
-
-          {isStudent && <button
-            onClick={() => {
-              setMobileMenuOpen(false);
-              onOpenSaved();
-            }}
-            className="w-full text-left px-3 py-2 rounded-lg text-sm font-medium text-[#183047] hover:bg-[#FAF9F6] flex items-center justify-between"
-          >
-            <span>Saved Projects</span>
-            {savedCount > 0 && (
-              <span className="px-2 py-0.5 rounded-full text-xs bg-[#14334A] text-white font-mono">
-                {savedCount}
-              </span>
-            )}
-          </button>}
 
           <button
             onClick={() => {

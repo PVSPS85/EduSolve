@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router';
+import { PATH_FOR_SCREEN, screenForPath } from './routeConfig';
 import Navbar from './components/layout/Navbar';
 import HeroSection from './components/landing/HeroSection';
 import HowItWorksSection from './components/landing/HowItWorksSection';
@@ -7,6 +8,11 @@ import BothSidesSection from './components/landing/BothSidesSection';
 import Footer from './components/layout/Footer';
 import RoleModal from './components/layout/RoleModal';
 import PolicyModal from './components/layout/PolicyModal';
+import TermsPage from './components/legal/TermsPage';
+import PrivacyPolicyPage from './components/legal/PrivacyPolicyPage';
+import AuthenticatedAppHeader, {
+  AuthenticatedNavSection,
+} from './components/layout/AuthenticatedAppHeader';
 
 // Authentication Screens
 import StudentLogin from './components/auth/StudentLogin';
@@ -18,7 +24,8 @@ import ProfileCompletionPlaceholder from './components/auth/ProfileCompletionPla
 import NgoVerificationPending from './components/auth/NgoVerificationPending';
 import ForgotPasswordScreen from './components/auth/ForgotPasswordScreen';
 import PasswordResetSentScreen from './components/auth/PasswordResetSentScreen';
-import DashboardPreviewPlaceholder from './components/auth/DashboardPreviewPlaceholder';
+import ResetPasswordScreen from './components/auth/ResetPasswordScreen';
+import RoleDashboard from './components/dashboard/RoleDashboard';
 
 // Feed & Details Components
 import SharedProjectFeed from './components/feed/SharedProjectFeed';
@@ -27,6 +34,7 @@ import QuickApplyModal from './components/feed/QuickApplyModal';
 
 // Dedicated Experiences
 import PostProblemPage from './components/ngo/PostProblemPage';
+import MyProjectsPage from './components/ngo/MyProjectsPage';
 import StudentProfilePage from './components/profile/StudentProfilePage';
 import NgoProfilePage from './components/profile/NgoProfilePage';
 import MessagesPage from './components/chat/MessagesPage';
@@ -46,6 +54,7 @@ import { SAMPLE_PROJECTS } from './data/projects';
 import { SAMPLE_STUDENT_PROFILE, SAMPLE_NGO_PROFILE } from './data/profiles';
 import { SAMPLE_WORKSPACE_PROJECT } from './data/workspaceData';
 import { useAuth } from './contexts/AuthContext';
+import { supabase } from './lib/supabase';
 import { projectService } from './services/projectService';
 import { applicationService } from './services/applicationService';
 import { workspaceService } from './services/workspaceService';
@@ -62,84 +71,11 @@ export default function App() {
     organization: authOrganization,
     profileCompleted,
     isLoading: authLoading,
+    isPasswordRecovery,
     logout: authLogout,
+    refreshProfile,
+    clearPasswordRecovery,
   } = useAuth();
-
-  const PATH_FOR_SCREEN: Record<AppScreen, string> = {
-    home: '/',
-    'how-it-works': '/how-it-works',
-    about: '/about',
-    feed: '/explore',
-    'project-details': '/projects/detail',
-    'my-workspaces': '/workspaces',
-    workspace: '/workspace',
-    messages: '/messages',
-    'post-problem': '/post-problem',
-    'student-profile': '/profile/student',
-    'ngo-profile': '/profile/ngo',
-    'student-login': '/login/student',
-    'ngo-login': '/login/ngo',
-    'student-register': '/register/student',
-    'ngo-register': '/register/ngo',
-    'student-email-verification': '/verify-email/student',
-    'ngo-email-verification': '/verify-email/ngo',
-    'student-profile-completion-placeholder': '/onboarding/student',
-    'ngo-verification-pending': '/onboarding/ngo',
-    'forgot-password': '/forgot-password',
-    'password-reset-sent': '/password-reset-sent',
-    'student-dashboard-preview': '/student/dashboard',
-    'ngo-dashboard-preview': '/ngo/dashboard',
-  };
-
-  const screenForPath = (pathname: string): AppScreen => {
-    if (pathname.startsWith('/projects/')) return 'project-details';
-    switch (pathname) {
-      case '/explore':
-        return 'feed';
-      case '/workspaces':
-        return 'my-workspaces';
-      case '/workspace':
-        return 'workspace';
-      case '/messages':
-        return 'messages';
-      case '/post-problem':
-        return 'post-problem';
-      case '/profile/student':
-        return 'student-profile';
-      case '/profile/ngo':
-        return 'ngo-profile';
-      case '/login/student':
-        return 'student-login';
-      case '/login/ngo':
-        return 'ngo-login';
-      case '/register/student':
-        return 'student-register';
-      case '/register/ngo':
-        return 'ngo-register';
-      case '/verify-email/student':
-        return 'student-email-verification';
-      case '/verify-email/ngo':
-        return 'ngo-email-verification';
-      case '/onboarding/student':
-        return 'student-profile-completion-placeholder';
-      case '/onboarding/ngo':
-        return 'ngo-verification-pending';
-      case '/forgot-password':
-        return 'forgot-password';
-      case '/password-reset-sent':
-        return 'password-reset-sent';
-      case '/student/dashboard':
-        return 'student-dashboard-preview';
-      case '/ngo/dashboard':
-        return 'ngo-dashboard-preview';
-      case '/how-it-works':
-        return 'how-it-works';
-      case '/about':
-        return 'about';
-      default:
-        return 'home';
-    }
-  };
 
   // URL pathname is the single source of truth for screen & browser history
   const currentScreen: AppScreen = screenForPath(location.pathname);
@@ -160,12 +96,15 @@ export default function App() {
 
   // Dynamic projects list loaded from Supabase
   const [projectsList, setProjectsList] = useState<Project[]>([]);
+  const [projectsTotalCount, setProjectsTotalCount] = useState<number>(0);
+  const [projectsSearchQuery, setProjectsSearchQuery] = useState<string>('');
   const [projectsLoading, setProjectsLoading] = useState<boolean>(true);
   const [projectsError, setProjectsError] = useState<string | null>(null);
   const [projectsPage, setProjectsPage] = useState<number>(0);
   const [hasMoreProjects, setHasMoreProjects] = useState<boolean>(false);
   const [loadingMoreProjects, setLoadingMoreProjects] = useState<boolean>(false);
   const [selectedNgoOrgId, setSelectedNgoOrgId] = useState<string | undefined>(undefined);
+  const [editingOrgProject, setEditingOrgProject] = useState<Project | null>(null);
 
   // Persistent bookmarks & dismissals state across feed & details
   const [savedProjectIds, setSavedProjectIds] = useState<string[]>([]);
@@ -201,7 +140,7 @@ export default function App() {
       ? {
           name:
             authDisplayName ||
-            (resolvedAuthRole === 'student' ? 'Student Volunteer' : 'Partner Representative'),
+            (resolvedAuthRole === 'student' ? 'Developer Volunteer' : 'Partner Representative'),
           role: resolvedAuthRole,
         }
       : null;
@@ -221,20 +160,32 @@ export default function App() {
   const isProtectedStudentScreen =
     currentScreen === 'student-profile' || currentScreen === 'student-dashboard-preview';
   const isProtectedNgoScreen =
-    currentScreen === 'post-problem' || currentScreen === 'ngo-dashboard-preview';
+    currentScreen === 'post-problem' ||
+    currentScreen === 'my-projects' ||
+    currentScreen === 'ngo-dashboard-preview';
   const isProtectedAuthScreen =
+    currentScreen === 'feed' ||
+    currentScreen === 'project-details' ||
+    currentScreen === 'ngo-profile' ||
     currentScreen === 'my-workspaces' ||
     currentScreen === 'workspace' ||
     currentScreen === 'messages';
   const isProtectedScreen =
     isProtectedStudentScreen || isProtectedNgoScreen || isProtectedAuthScreen;
+  const isEmailVerified = Boolean(authUser?.email_confirmed_at);
 
   useEffect(() => {
     if (authLoading) return;
 
-    // Never leave an authenticated user stranded on login/public entry pages when clicking Home
+    if (isPasswordRecovery && currentScreen !== 'reset-password') {
+      navigate('/reset-password', { replace: true });
+      return;
+    }
+
+    // Never leave an authenticated, verified user stranded on login pages
     if (
       session &&
+      isEmailVerified &&
       (currentScreen === 'student-login' || currentScreen === 'ngo-login')
     ) {
       const dest =
@@ -247,6 +198,15 @@ export default function App() {
 
     if (!session) {
       navigate(isProtectedNgoScreen ? '/login/ngo' : '/login/student', { replace: true });
+      return;
+    }
+
+    if (!isEmailVerified) {
+      const verifyDest =
+        authRole === 'ngo' || isProtectedNgoScreen
+          ? '/verify-email/ngo'
+          : '/verify-email/student';
+      navigate(verifyDest, { replace: true });
       return;
     }
 
@@ -271,6 +231,8 @@ export default function App() {
     authLoading,
     authRole,
     currentScreen,
+    isEmailVerified,
+    isPasswordRecovery,
     isProtectedNgoScreen,
     isProtectedScreen,
     isProtectedStudentScreen,
@@ -285,10 +247,25 @@ export default function App() {
     const projectId = location.pathname.slice('/projects/'.length);
     if (!projectId) return;
     const match = projectsList.find((p) => p.id === projectId);
-    if (match && match.id !== selectedProject?.id) {
-      setSelectedProject(match);
+    if (match) {
+      if (match.id !== selectedProject?.id) {
+        setSelectedProject(match);
+      }
+      return;
     }
-  }, [location.pathname, projectsList, selectedProject?.id]);
+    let active = true;
+    projectService
+      .fetchProjectById(projectId, authOrganization?.id ?? null)
+      .then((fetched) => {
+        if (active && fetched) {
+          setSelectedProject(fetched);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [location.pathname, projectsList, selectedProject?.id, authOrganization?.id]);
 
   // Scroll to top on route change
   useEffect(() => {
@@ -317,16 +294,19 @@ export default function App() {
     setCurrentScreen(target);
   };
 
-  const loadInitialFeed = async () => {
+  const loadInitialFeed = async (searchOverride?: string) => {
+    const query = searchOverride !== undefined ? searchOverride : projectsSearchQuery;
     setProjectsLoading(true);
     setProjectsError(null);
     try {
       const res = await projectService.fetchPublishedProjects({
         page: 0,
-        pageSize: 20,
+        pageSize: 10,
+        organizationSearch: query,
         currentUserOrgId: authOrganization?.id ?? null,
       });
       setProjectsList(res.projects);
+      setProjectsTotalCount(res.totalCount);
       setHasMoreProjects(res.hasMore);
       setProjectsPage(0);
     } catch (err) {
@@ -336,6 +316,15 @@ export default function App() {
     }
   };
 
+  useEffect(() => {
+    if (authLoading || !session || !isEmailVerified) return;
+    const timer = setTimeout(() => {
+      void loadInitialFeed(projectsSearchQuery);
+    }, 250);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projectsSearchQuery]);
+
   const handleLoadMoreProjects = async () => {
     if (loadingMoreProjects || !hasMoreProjects) return;
     setLoadingMoreProjects(true);
@@ -343,10 +332,16 @@ export default function App() {
       const nextPage = projectsPage + 1;
       const res = await projectService.fetchPublishedProjects({
         page: nextPage,
-        pageSize: 20,
+        pageSize: 10,
+        organizationSearch: projectsSearchQuery,
         currentUserOrgId: authOrganization?.id ?? null,
       });
-      setProjectsList((prev) => [...prev, ...res.projects]);
+      setProjectsList((prev) => {
+        const seen = new Set(prev.map((p) => p.id));
+        const uniqueNext = res.projects.filter((p) => !seen.has(p.id));
+        return [...prev, ...uniqueNext];
+      });
+      setProjectsTotalCount(res.totalCount);
       setHasMoreProjects(res.hasMore);
       setProjectsPage(nextPage);
     } catch (err) {
@@ -466,6 +461,35 @@ export default function App() {
     void loadWorkspaces();
   }, [authUser?.id, authRole]);
 
+  useEffect(() => {
+    if (authUser?.id && (currentScreen === 'my-workspaces' || currentScreen === 'workspace')) {
+      void loadWorkspaces();
+    }
+  }, [authUser?.id, currentScreen]);
+
+  useEffect(() => {
+    if (!authUser?.id) return;
+    const channel = supabase
+      .channel(`workspace-membership:${authUser.id}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'project_members',
+          filter: `user_id=eq.${authUser.id}`,
+        },
+        () => {
+          void loadWorkspaces();
+        },
+      )
+      .subscribe();
+
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [authUser?.id]);
+
   // Add new application submission
   const handleApplicationSubmitted = (submission: ApplicationSubmission) => {
     setApplications((prev) => [submission, ...prev.filter((a) => a.id !== submission.id)]);
@@ -510,11 +534,21 @@ export default function App() {
   // Auth Flow Handlers
   const handleStudentRegisterSuccess = (data: StudentRegistrationData) => {
     setRegisteredStudent(data);
+    try {
+      sessionStorage.setItem('edusolve_pending_verification_email', data.email.trim());
+    } catch {
+      // ignore storage errors
+    }
     setCurrentScreen('student-email-verification');
   };
 
   const handleNgoRegisterSuccess = (data: NgoRegistrationData) => {
     setRegisteredNgo(data);
+    try {
+      sessionStorage.setItem('edusolve_pending_verification_email', data.email.trim());
+    } catch {
+      // ignore storage errors
+    }
     setCurrentScreen('ngo-email-verification');
   };
 
@@ -566,11 +600,11 @@ export default function App() {
         {
           id: assignment.student.id,
           name: assignment.student.name,
-          role: 'Assigned Student Lead',
+          role: 'Assigned Developer Lead',
           isNgoLead: false,
           avatar: assignment.student.avatar,
           affiliation: assignment.student.affiliation,
-          skills: ['Project Delivery', 'Student Collaboration'],
+          skills: ['Project Delivery', 'Developer Collaboration'],
           assignedTasksCount: 0,
           completedTasksCount: 0,
           contributionSummary:
@@ -613,14 +647,16 @@ export default function App() {
   };
 
   // ==========================================
-  // AUTH SESSION RESTORATION GUARD
+  // AUTH SESSION & VERIFICATION GUARD
   // ==========================================
-  if (authLoading && isProtectedScreen) {
+  if (isProtectedScreen && (authLoading || !session || !isEmailVerified)) {
     return (
       <div className="min-h-screen bg-[#FAF9F6] text-[#183047] flex items-center justify-center">
         <div className="text-center space-y-2">
           <div className="w-8 h-8 border-2 border-[#183047]/20 border-t-[#183047] rounded-full animate-spin mx-auto" />
-          <p className="text-sm font-medium text-[#183047]/70">Restoring session...</p>
+          <p className="text-sm font-medium text-[#183047]/70">
+            {authLoading ? 'Restoring session...' : 'Verifying account access...'}
+          </p>
         </div>
       </div>
     );
@@ -629,10 +665,45 @@ export default function App() {
   // ==========================================
   // AUTHORIZED WORKSPACE LIST
   // ==========================================
+  const renderAppHeader = (
+    activeSection: AuthenticatedNavSection,
+    subtitle?: string,
+  ) => (
+    <AuthenticatedAppHeader
+      userRole={feedRole}
+      activeSection={activeSection}
+      subtitle={subtitle}
+      canPostProblems={authOrganization?.verification_status === 'verified'}
+      onNavigateDashboard={() =>
+        setScreen(feedRole === 'student' ? 'student-dashboard-preview' : 'ngo-dashboard-preview')
+      }
+      onNavigateExplore={() => setScreen('feed')}
+      onNavigateMyProjects={() => navigateWithHistory('my-projects')}
+      onNavigateApplications={() => setScreen('student-dashboard-preview')}
+      onNavigateWorkspaces={() => navigateWithHistory('my-workspaces')}
+      onNavigateMessages={() => navigateWithHistory('messages')}
+      onNavigateProfile={() =>
+        navigateWithHistory(feedRole === 'student' ? 'student-profile' : 'ngo-profile')
+      }
+      onNavigatePostProblem={() => {
+        setEditingOrgProject(null);
+        navigateWithHistory('post-problem');
+      }}
+      onNavigatePath={(path) => navigate(path)}
+      onSignOut={() => {
+        void authLogout().then(() => {
+          setScreen('home');
+        });
+      }}
+    />
+  );
+
   if (currentScreen === 'my-workspaces') {
     return (
       <>
+        {renderAppHeader('workspaces', 'My Workspaces')}
         <MyWorkspacesPage
+          hideHeader
           userRole={feedRole}
           workspaces={workspacesList}
           isLoading={workspacesLoading}
@@ -732,14 +803,51 @@ export default function App() {
   }
 
   // ==========================================
+  // NGO — MY PROJECTS MANAGEMENT PAGE
+  // ==========================================
+  if (currentScreen === 'my-projects') {
+    return (
+      <>
+        {renderAppHeader('my-projects', 'Organization Projects')}
+        <MyProjectsPage
+        onBackToExplore={() => setScreen('feed')}
+        onPostProblem={() => {
+          setEditingOrgProject(null);
+          navigateWithHistory('post-problem');
+        }}
+        onEditProject={(proj) => {
+          setEditingOrgProject(proj);
+          navigateWithHistory('post-problem');
+        }}
+        onViewProject={(proj) => {
+          setSelectedProject(proj);
+          navigate(`/projects/${proj.id}`);
+        }}
+        onProjectsChanged={() => {
+          void loadInitialFeed();
+        }}
+      />
+      </>
+    );
+  }
+
+  // ==========================================
   // NGO — POST A PROBLEM FORM
   // ==========================================
   if (currentScreen === 'post-problem') {
     return (
       <>
+        {renderAppHeader('post-problem', 'Post a Problem')}
         <PostProblemPage
-          onBackToFeed={() => setScreen(previousScreen || 'feed')}
-          onProjectPublished={handleProjectPublished}
+          onBackToFeed={() => {
+            setEditingOrgProject(null);
+            setScreen(previousScreen || 'feed');
+          }}
+          onProjectPublished={(proj) => {
+            setEditingOrgProject(null);
+            handleProjectPublished(proj);
+          }}
+          initialProject={editingOrgProject}
           organizationName={authOrganization?.display_name}
           initialVerificationStatus={
             authOrganization?.verification_status === 'verified' ? 'verified' : 'pending'
@@ -755,6 +863,7 @@ export default function App() {
   if (currentScreen === 'student-profile') {
     return (
       <>
+        {renderAppHeader('profile', 'Developer Profile')}
         <StudentProfilePage
           viewerRole={feedRole}
           onBack={() => setScreen(previousScreen || 'feed')}
@@ -772,6 +881,7 @@ export default function App() {
   if (currentScreen === 'ngo-profile') {
     return (
       <>
+        {renderAppHeader('profile', 'Organization Profile')}
         <NgoProfilePage
           organizationId={selectedNgoOrgId}
           onBack={() => {
@@ -804,6 +914,9 @@ export default function App() {
         <SharedProjectFeed
           userRole={feedRole}
           projects={projectsList}
+          totalCount={projectsTotalCount}
+          searchQuery={projectsSearchQuery}
+          onSearchChange={(q) => setProjectsSearchQuery(q)}
           isLoading={projectsLoading}
           error={projectsError}
           onRetry={() => void loadInitialFeed()}
@@ -835,7 +948,11 @@ export default function App() {
             void loadWorkspaces();
           }}
           onApplicationSubmitted={handleApplicationSubmitted}
-          onNavigatePostProblem={() => navigateWithHistory('post-problem')}
+          onNavigatePostProblem={() => {
+            setEditingOrgProject(null);
+            navigateWithHistory('post-problem');
+          }}
+          onNavigateMyProjects={() => navigateWithHistory('my-projects')}
           onNavigateStudentProfile={() => navigateWithHistory('student-profile')}
           onSelectNgoProfile={(_orgName, orgId) => {
             setSelectedNgoOrgId(orgId);
@@ -855,6 +972,7 @@ export default function App() {
   if (currentScreen === 'project-details') {
     return (
       <>
+        {authenticatedUser && renderAppHeader('explore', 'Project Details')}
         <ProjectDetailsView
           project={selectedProject}
           userRole={feedRole}
@@ -967,26 +1085,56 @@ export default function App() {
   }
 
   if (currentScreen === 'student-email-verification') {
+    const pendingEmail =
+      registeredStudent?.email ||
+      authUser?.email ||
+      (typeof window !== 'undefined'
+        ? sessionStorage.getItem('edusolve_pending_verification_email') || ''
+        : '');
     return (
       <>
         <EmailVerificationScreen
           role="student"
-          email={registeredStudent?.email || 'alex.chen@university.edu'}
+          email={pendingEmail}
+          pendingStudent={registeredStudent}
           onNavigateHome={() => setScreen('home')}
-          onVerified={() => setCurrentScreen('student-profile-completion-placeholder')}
+          onVerified={async () => {
+            try {
+              sessionStorage.removeItem('edusolve_pending_verification_email');
+            } catch {
+              // ignore
+            }
+            await refreshProfile();
+            setCurrentScreen('student-profile-completion-placeholder');
+          }}
         />
       </>
     );
   }
 
   if (currentScreen === 'ngo-email-verification') {
+    const pendingEmail =
+      registeredNgo?.email ||
+      authUser?.email ||
+      (typeof window !== 'undefined'
+        ? sessionStorage.getItem('edusolve_pending_verification_email') || ''
+        : '');
     return (
       <>
         <EmailVerificationScreen
           role="ngo"
-          email={registeredNgo?.email || 'director@horizoncommunity.org'}
+          email={pendingEmail}
+          pendingNgo={registeredNgo}
           onNavigateHome={() => setScreen('home')}
-          onVerified={() => setCurrentScreen('ngo-verification-pending')}
+          onVerified={async () => {
+            try {
+              sessionStorage.removeItem('edusolve_pending_verification_email');
+            } catch {
+              // ignore
+            }
+            await refreshProfile();
+            setCurrentScreen('ngo-verification-pending');
+          }}
         />
       </>
     );
@@ -996,7 +1144,7 @@ export default function App() {
     return (
       <>
         <ProfileCompletionPlaceholder
-          studentName={registeredStudent?.fullName || 'Student Volunteer'}
+          studentName={registeredStudent?.fullName || 'Developer Volunteer'}
           onNavigateHome={() => setScreen('home')}
           onNavigateLogin={() => setCurrentScreen('student-login')}
         />
@@ -1008,8 +1156,12 @@ export default function App() {
     return (
       <>
         <NgoVerificationPending
-          organizationName={registeredNgo?.organizationName || 'Horizon Community Services'}
-          registrationNumber={registeredNgo?.registrationNumber || 'DL/2022/0123456'}
+          organizationName={
+            registeredNgo?.organizationName ||
+            authOrganization?.display_name ||
+            'Your Organization'
+          }
+          registrationNumber={registeredNgo?.registrationNumber || 'Pending Verification'}
           onNavigateHome={() => setScreen('home')}
           onNavigateLogin={() => setCurrentScreen('ngo-login')}
         />
@@ -1034,7 +1186,7 @@ export default function App() {
     return (
       <>
         <PasswordResetSentScreen
-          email={recoveryEmail || 'alex.chen@university.edu'}
+          email={recoveryEmail}
           role={recoveryRole}
           onNavigateHome={() => setScreen('home')}
           onNavigateLogin={(role) => setCurrentScreen(role === 'student' ? 'student-login' : 'ngo-login')}
@@ -1043,19 +1195,61 @@ export default function App() {
     );
   }
 
-  if (currentScreen === 'student-dashboard-preview' || currentScreen === 'ngo-dashboard-preview') {
+  if (currentScreen === 'reset-password') {
     return (
       <>
-        <DashboardPreviewPlaceholder
-          role={currentScreen === 'student-dashboard-preview' ? 'student' : 'ngo'}
-          userName={authenticatedUser?.name || (currentScreen === 'student-dashboard-preview' ? 'Student Volunteer' : 'Partner Representative')}
-          onSignOut={() => {
-            void authLogout().then(() => {
-              setScreen('home');
-            });
+        <ResetPasswordScreen
+          role={authRole === 'ngo' ? 'ngo' : recoveryRole}
+          hasRecoverySession={Boolean(session || isPasswordRecovery)}
+          onNavigateHome={() => setScreen('home')}
+          onNavigateLogin={(role) => {
+            clearPasswordRecovery();
+            setCurrentScreen(role === 'student' ? 'student-login' : 'ngo-login');
           }}
-          onNavigateHome={() => setScreen('feed')}
+          onPasswordUpdated={() => {
+            clearPasswordRecovery();
+          }}
         />
+      </>
+    );
+  }
+
+  if (currentScreen === 'student-dashboard-preview' || currentScreen === 'ngo-dashboard-preview') {
+    const dashboardRole = currentScreen === 'student-dashboard-preview' ? 'student' : 'ngo';
+    return (
+      <>
+        {renderAppHeader(
+          'dashboard',
+          dashboardRole === 'student' ? 'Developer Dashboard' : 'Organization Dashboard',
+        )}
+        <RoleDashboard
+          hideHeader
+          role={dashboardRole}
+        onExploreProjects={() => setScreen('feed')}
+        onOpenWorkspaces={() => navigateWithHistory('my-workspaces')}
+        onOpenWorkspace={(ws) => {
+          setAssignedWorkspaceProject(ws);
+          navigateWithHistory('workspace');
+        }}
+        onOpenMessages={() => navigateWithHistory('messages')}
+        onOpenProfile={() =>
+          navigateWithHistory(dashboardRole === 'student' ? 'student-profile' : 'ngo-profile')
+        }
+        onPostProblem={() => {
+          setEditingOrgProject(null);
+          navigateWithHistory('post-problem');
+        }}
+        onManageMyProjects={() => navigateWithHistory('my-projects')}
+        onSelectProject={(project) => {
+          setSelectedProject(project);
+          navigate(`/projects/${project.id}`);
+        }}
+        onSignOut={() => {
+          void authLogout().then(() => {
+            setScreen('home');
+          });
+        }}
+      />
       </>
     );
   }
@@ -1071,7 +1265,11 @@ export default function App() {
         <main className="flex-1 pt-20">
           <HowItWorksSection onLearnMore={() => setScreen('student-register')} />
         </main>
-        <Footer onOpenPolicyModal={handleOpenPolicy} />
+        <Footer
+          onOpenPolicyModal={handleOpenPolicy}
+          onNavigateTerms={() => navigate('/terms')}
+          onNavigatePrivacy={() => navigate('/privacy')}
+        />
         {roleSelectionModal}
         <PolicyModal
           isOpen={policyModalOpen}
@@ -1096,7 +1294,69 @@ export default function App() {
             onNgoAction={() => setScreen('ngo-register')}
           />
         </main>
-        <Footer onOpenPolicyModal={handleOpenPolicy} />
+        <Footer
+          onOpenPolicyModal={handleOpenPolicy}
+          onNavigateTerms={() => navigate('/terms')}
+          onNavigatePrivacy={() => navigate('/privacy')}
+        />
+        {roleSelectionModal}
+        <PolicyModal
+          isOpen={policyModalOpen}
+          onClose={() => setPolicyModalOpen(false)}
+          policyName={selectedPolicy}
+        />
+      </div>
+    );
+  }
+
+  if (currentScreen === 'terms') {
+    return (
+      <div className="min-h-screen bg-[#FAF9F6] text-[#183047] flex flex-col selection:bg-[#EDD7AE] selection:text-[#14334A]">
+        <Navbar
+          onOpenRoleModal={handleOpenRoleModal}
+          activePath={activeSection}
+          onNavigate={navigateToPublicPath}
+        />
+        <main className="flex-1">
+          <TermsPage
+            onBack={() => setScreen('home')}
+            onNavigatePrivacy={() => navigate('/privacy')}
+          />
+        </main>
+        <Footer
+          onOpenPolicyModal={handleOpenPolicy}
+          onNavigateTerms={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+          onNavigatePrivacy={() => navigate('/privacy')}
+        />
+        {roleSelectionModal}
+        <PolicyModal
+          isOpen={policyModalOpen}
+          onClose={() => setPolicyModalOpen(false)}
+          policyName={selectedPolicy}
+        />
+      </div>
+    );
+  }
+
+  if (currentScreen === 'privacy') {
+    return (
+      <div className="min-h-screen bg-[#FAF9F6] text-[#183047] flex flex-col selection:bg-[#EDD7AE] selection:text-[#14334A]">
+        <Navbar
+          onOpenRoleModal={handleOpenRoleModal}
+          activePath={activeSection}
+          onNavigate={navigateToPublicPath}
+        />
+        <main className="flex-1">
+          <PrivacyPolicyPage
+            onBack={() => setScreen('home')}
+            onNavigateTerms={() => navigate('/terms')}
+          />
+        </main>
+        <Footer
+          onOpenPolicyModal={handleOpenPolicy}
+          onNavigateTerms={() => navigate('/terms')}
+          onNavigatePrivacy={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+        />
         {roleSelectionModal}
         <PolicyModal
           isOpen={policyModalOpen}
@@ -1125,7 +1385,17 @@ export default function App() {
         />
       </main>
 
+      <Footer
+        onOpenPolicyModal={handleOpenPolicy}
+        onNavigateTerms={() => navigate('/terms')}
+        onNavigatePrivacy={() => navigate('/privacy')}
+      />
       {roleSelectionModal}
+      <PolicyModal
+        isOpen={policyModalOpen}
+        onClose={() => setPolicyModalOpen(false)}
+        policyName={selectedPolicy}
+      />
     </div>
   );
 }

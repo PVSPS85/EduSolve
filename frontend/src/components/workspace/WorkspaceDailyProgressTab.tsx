@@ -9,7 +9,7 @@ import {
   ExternalLink,
   FileText,
   Plus,
-} from '../icons';
+} from "../ui/icons";
 
 interface WorkspaceDailyProgressTabProps {
   reports: DailyProgressReport[];
@@ -86,10 +86,10 @@ export default function WorkspaceDailyProgressTab({
       <div className="bg-white rounded-3xl border border-[#E5E7EB] p-4 sm:p-5 shadow-xs flex flex-col sm:flex-row gap-4 items-stretch sm:items-center justify-between">
         <div>
           <h3 className="font-bold text-sm text-[#14334A] uppercase tracking-wider">
-            Daily Progress Reports
+            Daily Progress Check-Ins
           </h3>
           <p className="text-xs text-[#64748B] mt-1">
-            Practical evidence of work completed, next steps, and blockers. Reports do not automatically prove project completion.
+            Professional-submitted progress check-ins documenting completed work, active next steps, and blockers.
           </p>
         </div>
         {isStudent ? (
@@ -117,7 +117,7 @@ export default function WorkspaceDailyProgressTab({
             <Clock size={28} className="text-[#70A1A8] mx-auto mb-3" />
             <h4 className="font-bold text-sm text-[#14334A]">No daily progress submitted yet</h4>
             <p className="text-xs text-[#64748B] mt-1">
-              Student updates will appear here after submission.
+              Professional updates will appear here after submission.
             </p>
           </div>
         ) : (

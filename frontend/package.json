@@ -10,6 +10,7 @@
     "format": "oxfmt"
   },
   "dependencies": {
+    "@privacyresearch/libsignal-protocol-typescript": "^0.0.16",
     "@supabase/supabase-js": "^2.120.0",
     "lucide-react": "^1.56.0",
     "react": "^19.0.0",

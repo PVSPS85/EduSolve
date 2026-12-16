@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
 import AuthLayout from './AuthLayout';
-import Input from './Input';
-import PasswordInput from './PasswordInput';
-import AlertBanner from './AlertBanner';
+import Input from "../ui/Input";
+import PasswordInput from "../ui/PasswordInput";
+import AlertBanner from "../ui/AlertBanner";
+import TurnstileWidget, { isTurnstileConfigured } from './TurnstileWidget';
 import Button from '../ui/Button';
-import { Mail, ArrowRight, ShieldCheck, Sparkles, Building2 } from '../icons';
+import { Mail, ArrowRight, ShieldCheck, Building2 } from "../ui/icons";
 import { useAuth } from '../../contexts/AuthContext';
 
 export interface NgoLoginProps {
@@ -29,16 +30,11 @@ export default function NgoLogin({
   const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
   const [authError, setAuthError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaError, setCaptchaError] = useState<string | undefined>();
+  const [captchaResetSignal, setCaptchaResetSignal] = useState(0);
 
   const { loginWithPassword } = useAuth();
-
-  // Quick sample credentials for demonstration
-  const handleFillDemoNgo = () => {
-    setEmail('ngo_lead@edusolve.test');
-    setPassword('');
-    setErrors({});
-    setAuthError(null);
-  };
 
   const validate = () => {
     const newErrors: { email?: string; password?: string } = {};
@@ -65,12 +61,23 @@ export default function NgoLogin({
 
     if (!validate()) return;
 
+    if (isTurnstileConfigured && !captchaToken) {
+      setCaptchaError('Please complete the security verification challenge.');
+      return;
+    }
+
     setIsLoading(true);
 
     try {
-      const resolved = await loginWithPassword(email, password, 'ngo');
+      const resolved = await loginWithPassword(
+        email,
+        password,
+        'ngo',
+        captchaToken || undefined,
+      );
       onLoginSuccess(resolved.organization?.display_name || resolved.displayName || 'Community Partner');
     } catch (err) {
+      setCaptchaResetSignal((prev) => prev + 1);
       setAuthError(
         err instanceof Error
           ? err.message
@@ -85,17 +92,17 @@ export default function NgoLogin({
     <AuthLayout
       role="ngo"
       title="Welcome Back, Community Partner"
-      subtitle="Connect with students and turn community challenges into meaningful solutions."
+      subtitle="Connect with professionals and turn community challenges into meaningful solutions."
       onNavigateHome={onNavigateHome}
       onSwitchRole={onNavigateStudentLogin}
-      switchRoleLabel="Student Volunteer Portal"
+      switchRoleLabel="Professional Volunteer Portal"
     >
       <form onSubmit={handleSubmit} className="space-y-4" noValidate>
         {/* Subtle trust notice required by brief */}
         <div className="bg-[#FAF3E5] border border-[#EDD7AE] rounded-xl p-3 text-xs text-[#836527] flex items-start gap-2.5">
           <ShieldCheck size={16} className="text-[#836527] shrink-0 mt-0.5" />
           <p className="leading-relaxed">
-            <strong>Verification Notice:</strong> Organization verification is required before publishing project briefs to student squads.
+            <strong>Verification Notice:</strong> Organization verification is required before publishing project briefs to professional squads.
           </p>
         </div>
 
@@ -108,21 +115,6 @@ export default function NgoLogin({
             onDismiss={() => setAuthError(null)}
           />
         )}
-
-        {/* Quick Demo Helper */}
-        <div className="bg-[#FAF9F6] border border-[#E5E7EB] rounded-xl p-2.5 flex items-center justify-between text-xs">
-          <span className="text-[#64748B] flex items-center gap-1.5">
-            <Sparkles size={13} className="text-[#836527]" />
-            Evaluating prototype?
-          </span>
-          <button
-            type="button"
-            onClick={handleFillDemoNgo}
-            className="font-semibold text-[#14334A] hover:text-[#836527] underline cursor-pointer"
-          >
-            Auto-fill partner credentials
-          </button>
-        </div>
 
         {/* Official Email */}
         <Input
@@ -169,6 +161,16 @@ export default function NgoLogin({
           </div>
         </div>
 
+        {/* Cloudflare Turnstile CAPTCHA */}
+        <TurnstileWidget
+          onTokenChange={(token) => {
+            setCaptchaToken(token);
+            if (token) setCaptchaError(undefined);
+          }}
+          resetSignal={captchaResetSignal}
+          error={captchaError}
+        />
+
         {/* Primary Sign In Button */}
         <div className="pt-2">
           <Button
@@ -204,13 +206,13 @@ export default function NgoLogin({
           </p>
 
           <p className="text-[#94A3B8]">
-            Are you a student volunteer?{' '}
+            Are you a professional?{' '}
             <button
               type="button"
               onClick={onNavigateStudentLogin}
               className="font-semibold text-[#1E4663] hover:underline cursor-pointer"
             >
-              Go to Student Sign In
+              Go to Professional Sign In
             </button>
           </p>
         </div>

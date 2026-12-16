@@ -35,7 +35,7 @@ export default function HeroSection({
 
             {/* Supporting Text */}
             <p className="mt-6 text-lg sm:text-xl text-[#64748B] leading-relaxed max-w-2xl font-normal">
-              Connect with verified community organizations, collaborate with student volunteers, and build solutions that make a difference.
+              Connect with verified community organizations, collaborate with professionals, and build solutions that make a difference.
             </p>
 
             {/* Dual Calls to Action */}
@@ -47,7 +47,7 @@ export default function HeroSection({
                 rightIcon={<ArrowRight className="w-4 h-4 ml-1" />}
                 className="justify-center"
               >
-                Join as a Student
+                Join as a Professional
               </Button>
 
               <Button
@@ -56,28 +56,37 @@ export default function HeroSection({
                 onClick={onRegisterNgo}
                 className="justify-center"
               >
-                Register an NGO
+                Register an NPO
               </Button>
             </div>
 
           </div>
 
-          {/* Right Column: Visually strong authentic education/community collaboration image */}
-          <div className="lg:col-span-5 relative">
-            <div className="relative mx-auto max-w-md lg:max-w-none">
-              
-              {/* Decorative warm backdrop frame */}
-              <div className="absolute -inset-2.5 bg-gradient-to-tr from-[#EDD7AE]/40 via-[#C8B294]/30 to-[#70A1A8]/30 rounded-3xl -rotate-1 transform" />
-
-              {/* Main Image Container */}
-              <div className="relative rounded-2xl overflow-hidden bg-white border border-[#E5E7EB] shadow-[0_16px_40px_rgba(20,51,74,0.12)]">
-                <img
-                  src="https://images.unsplash.com/photo-1531545514256-b1400bc00f31?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3Nzg4Nzd8MHwxfHNlYXJjaHwyfHxjb2xsZWdlJTIwc3R1ZGVudHMlMjBsYXB0b3AlMjBjb2xsYWJvcmF0aW5nJTIwdGVhbXdvcmslMjBsaWJyYXJ5JTIwd29ya3Nob3B8ZW58MXx8fHwxNzkxODk2MjMyfDA&ixlib=rb-4.1.0&q=80&w=1080"
-                  alt="Student volunteers collaborating together over laptop and community curriculum"
-                  className="w-full h-[400px] sm:h-[460px] object-cover object-center"
-                  loading="eager"
-                />
-
+          {/* Right Column: Clean Text-Based Platform Summary */}
+          <div className="lg:col-span-5">
+            <div className="rounded-3xl bg-white border border-[#E5E7EB] p-6 sm:p-8 shadow-[0_8px_30px_rgba(20,51,74,0.06)] space-y-5">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-[#70A1A8]">
+                How Collaboration Works
+              </div>
+              <div className="space-y-4">
+                <div className="p-4 rounded-2xl bg-[#FAF9F6] border border-[#E5E7EB]">
+                  <h2 className="text-sm font-bold text-[#14334A]">1. Organizations Share Real Challenges</h2>
+                  <p className="text-xs text-[#64748B] mt-1 leading-relaxed">
+                    Verified community organizations publish plain-language problem statements with clear target timelines.
+                  </p>
+                </div>
+                <div className="p-4 rounded-2xl bg-[#FAF9F6] border border-[#E5E7EB]">
+                  <h2 className="text-sm font-bold text-[#14334A]">2. Professionals Apply &amp; Form Squads</h2>
+                  <p className="text-xs text-[#64748B] mt-1 leading-relaxed">
+                    Skilled professionals discover relevant projects, introduce themselves, and join approved project teams.
+                  </p>
+                </div>
+                <div className="p-4 rounded-2xl bg-[#FAF9F6] border border-[#E5E7EB]">
+                  <h2 className="text-sm font-bold text-[#14334A]">3. Private Workspaces Track Delivery</h2>
+                  <p className="text-xs text-[#64748B] mt-1 leading-relaxed">
+                    Teams coordinate tasks, share deliverables securely, and log daily progress in dedicated workspaces.
+                  </p>
+                </div>
               </div>
             </div>
           </div>

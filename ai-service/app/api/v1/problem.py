@@ -7,7 +7,7 @@ from app.agents.crew.problem_scoper.schemas import (
 )
 from app.api.deps import verify_internal_auth
 from app.core.llm import BaseLLMProvider, get_llm_provider
-from app.services.problem_structuring import ProblemStructuringService
+from app.agents.crew.problem_scoper.crew import ProblemScopingCrew
 
 router = APIRouter(
     dependencies=[Depends(verify_internal_auth)],
@@ -31,5 +31,5 @@ async def structure_problem(
     llm_provider: BaseLLMProvider = Depends(get_llm_provider),
 ) -> AiProblemStructureResponse:
     """Structure unstructured problem statement into concrete proposal."""
-    service = ProblemStructuringService(provider=llm_provider)
-    return await service.structure_problem(request)
+    crew = ProblemScopingCrew(provider=llm_provider)
+    return await crew.kickoff(request)

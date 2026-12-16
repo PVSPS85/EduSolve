@@ -14,8 +14,9 @@ import { validateRequestBody, z, CommonSchemas } from '../_shared/validation.ts'
 
 const ApplicationDecisionSchema = z.object({
   application_id: CommonSchemas.uuid,
-  decision: z.enum(['under_review', 'declined']),
+  decision: z.enum(['under_review', 'accepted', 'declined']),
   note: z.string().max(1000).optional().nullable(),
+  request_info: z.boolean().optional(),
 });
 
 Deno.serve(async (req: Request) => {
@@ -41,6 +42,8 @@ Deno.serve(async (req: Request) => {
         status,
         projects (
           id,
+          title,
+          status,
           organization_id
         )
       `)
@@ -54,16 +57,21 @@ Deno.serve(async (req: Request) => {
       throw new AppError(404, 'NOT_FOUND', 'Application not found.');
     }
 
-    if (application.status === 'accepted') {
-      throw new AppError(422, 'INVALID_STATE', 'Cannot change status of an accepted application. The student is already assigned to a workspace.');
+    const project = application.projects as unknown as {
+      id: string;
+      title: string;
+      status: string;
+      organization_id: string;
+    } | null;
+    if (!project) {
+      throw new AppError(404, 'NOT_FOUND', 'Associated project record not found.');
+    }
+
+    if (application.status === 'accepted' && project.status === 'in_progress') {
+      throw new AppError(422, 'INVALID_STATE', 'Cannot change status of an accepted application once the project workspace is assigned.');
     }
     if (application.status === 'withdrawn') {
       throw new AppError(422, 'INVALID_STATE', 'Cannot modify a withdrawn application.');
-    }
-
-    const project = application.projects as unknown as { id: string; organization_id: string } | null;
-    if (!project) {
-      throw new AppError(404, 'NOT_FOUND', 'Associated project record not found.');
     }
 
     // Verify caller has manager, owner, or representative permissions in the project organization
@@ -83,12 +91,14 @@ Deno.serve(async (req: Request) => {
 
     // Update application status via service-role client after explicit caller authorization above
     const adminClient = createServiceRoleClient();
+    const nowIso = new Date().toISOString();
     const { data: updatedApp, error: updateErr } = await adminClient
       .from('applications')
       .update({
         status: body.decision,
         reviewed_by: caller.id,
-        reviewed_at: new Date().toISOString(),
+        reviewed_at: nowIso,
+        ...(body.decision === 'accepted' ? { accepted_at: nowIso } : {}),
       })
       .eq('id', body.application_id)
       .select()
@@ -96,6 +106,36 @@ Deno.serve(async (req: Request) => {
 
     if (updateErr) {
       throw new AppError(400, 'BAD_REQUEST', updateErr.message);
+    }
+
+    // Notify applicant on review updates / info requests / approval / decline
+    if (body.request_info || body.decision === 'accepted' || body.decision === 'declined') {
+      const title = body.request_info
+        ? `Additional information requested: ${project.title}`
+        : body.decision === 'accepted'
+          ? `Application approved: ${project.title}`
+          : `Application update: ${project.title}`;
+      const msgBody = body.note?.trim()
+        ? body.note.trim()
+        : body.request_info
+          ? 'The NPO reviewer requested additional details about your application.'
+          : body.decision === 'accepted'
+            ? 'Your application was approved. The NPO may now assign you to the project workspace.'
+            : 'Your application was not selected for this project.';
+
+      await adminClient.from('notifications').insert({
+        recipient_id: application.student_id,
+        notification_type: 'application_update',
+        title,
+        body: msgBody,
+        action_url: '/messages',
+        metadata: {
+          application_id: application.id,
+          project_id: project.id,
+          decision: body.decision,
+          request_info: Boolean(body.request_info),
+        },
+      });
     }
 
     return createSuccessResponse(req, { application: updatedApp });

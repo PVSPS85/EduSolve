@@ -1,14 +1,17 @@
 import React, { useState } from 'react';
 import AuthLayout from './AuthLayout';
-import Input from './Input';
-import PasswordInput from './PasswordInput';
-import Select from './Select';
-import Checkbox from './Checkbox';
-import AlertBanner from './AlertBanner';
+import Input from "../ui/Input";
+import PasswordInput from "../ui/PasswordInput";
+import PasswordStrengthIndicator from './PasswordStrengthIndicator';
+import Select from "../ui/Select";
+import Checkbox from "../ui/Checkbox";
+import AlertBanner from "../ui/AlertBanner";
+import TurnstileWidget, { isTurnstileConfigured } from './TurnstileWidget';
 import Button from '../ui/Button';
-import { Building2, User, Mail, ShieldCheck, ArrowRight, FileCheck } from '../icons';
+import { Building2, User, Mail, ShieldCheck, ArrowRight, FileCheck } from "../ui/icons";
 import { NgoRegistrationData } from '../../types';
 import { authService } from '../../services/authService';
+import { getPasswordValidationError } from '../../utils/passwordPolicy';
 
 export interface NgoRegisterProps {
   onNavigateHome: () => void;
@@ -36,6 +39,9 @@ export default function NgoRegister({
 
   const [errors, setErrors] = useState<Partial<Record<keyof NgoRegistrationData, string>>>({});
   const [isLoading, setIsLoading] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaError, setCaptchaError] = useState<string | undefined>();
+  const [captchaResetSignal, setCaptchaResetSignal] = useState(0);
 
   const registrationTypeOptions = [
     { value: 'ngo-darpan', label: 'NGO-DARPAN Registered Entity (India)' },
@@ -112,10 +118,9 @@ export default function NgoRegister({
       newErrors.registrationNumber = `Please enter your ${idConfig.label}`;
     }
 
-    if (!formData.password) {
-      newErrors.password = 'Please create an account password';
-    } else if (formData.password.length < 8) {
-      newErrors.password = 'Password must be at least 8 characters';
+    const passwordError = getPasswordValidationError(formData.password);
+    if (passwordError) {
+      newErrors.password = passwordError;
     }
 
     if (!formData.confirmPassword) {
@@ -125,7 +130,7 @@ export default function NgoRegister({
     }
 
     if (!formData.acceptTerms) {
-      newErrors.acceptTerms = 'You must accept the Terms of Service and Privacy Policy';
+      newErrors.acceptTerms = 'You must accept the Terms & Conditions and Privacy Policy';
     }
 
     setErrors(newErrors);
@@ -137,12 +142,18 @@ export default function NgoRegister({
 
     if (!validate()) return;
 
+    if (isTurnstileConfigured && !captchaToken) {
+      setCaptchaError('Please complete the security verification challenge.');
+      return;
+    }
+
     setIsLoading(true);
 
     try {
-      await authService.ngoRegister(formData);
+      await authService.ngoRegister(formData, captchaToken || undefined);
       onRegistrationSuccess(formData);
     } catch (err) {
+      setCaptchaResetSignal((prev) => prev + 1);
       setErrors((prev) => ({
         ...prev,
         email: err instanceof Error ? err.message : 'Organization registration failed.',
@@ -156,10 +167,10 @@ export default function NgoRegister({
     <AuthLayout
       role="ngo"
       title="Register Your Organization"
-      subtitle="Connect your community challenges with student volunteers."
+      subtitle="Connect your community challenges with professionals."
       onNavigateHome={onNavigateHome}
       onSwitchRole={onNavigateStudentRegister}
-      switchRoleLabel="Student Volunteer Sign Up"
+      switchRoleLabel="Professional Volunteer Sign Up"
     >
       <form onSubmit={handleSubmit} className="space-y-4" noValidate>
         {/* Required Verification Notice from Brief */}
@@ -282,19 +293,37 @@ export default function NgoRegister({
           />
         </div>
 
+        {/* Real-time Password Strength & Checklist */}
+        <PasswordStrengthIndicator
+          password={formData.password}
+          confirmPassword={formData.confirmPassword}
+        />
+
         {/* Terms Acceptance */}
         <div className="pt-1">
           <Checkbox
             label={
               <span>
                 I represent that I am authorized to register on behalf of this organization, agree to the{' '}
-                <span className="font-semibold text-[#14334A] underline cursor-pointer">
-                  Terms of Service
-                </span>
+                <a
+                  href="/terms"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={(e) => e.stopPropagation()}
+                  className="font-semibold text-[#14334A] underline hover:text-[#1E4663]"
+                >
+                  Terms &amp; Conditions
+                </a>
                 , and acknowledge the{' '}
-                <span className="font-semibold text-[#14334A] underline cursor-pointer">
+                <a
+                  href="/privacy"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={(e) => e.stopPropagation()}
+                  className="font-semibold text-[#14334A] underline hover:text-[#1E4663]"
+                >
                   Privacy Policy
-                </span>
+                </a>
                 .
               </span>
             }
@@ -306,6 +335,16 @@ export default function NgoRegister({
             error={errors.acceptTerms}
           />
         </div>
+
+        {/* Cloudflare Turnstile CAPTCHA */}
+        <TurnstileWidget
+          onTokenChange={(token) => {
+            setCaptchaToken(token);
+            if (token) setCaptchaError(undefined);
+          }}
+          resetSignal={captchaResetSignal}
+          error={captchaError}
+        />
 
         {/* Submit Button */}
         <div className="pt-2">
@@ -342,13 +381,13 @@ export default function NgoRegister({
           </p>
 
           <p className="text-[#94A3B8]">
-            Are you a student volunteer?{' '}
+            Are you a professional?{' '}
             <button
               type="button"
               onClick={onNavigateStudentRegister}
               className="font-semibold text-[#1E4663] hover:underline cursor-pointer"
             >
-              Register as Student Volunteer
+              Register as Professional Volunteer
             </button>
           </p>
         </div>

@@ -1,5 +1,6 @@
 import { supabase } from '../lib/supabase';
 import { invokeEdgeFunction } from './api';
+import { e2eeService } from './e2eeService';
 import { ChatAttachment, ChatMessage, Conversation } from '../types';
 
 interface DbConversationListItem {
@@ -26,6 +27,23 @@ interface DbConversationListItem {
       logo_path: string | null;
     } | null;
   } | null;
+  student_profile?: {
+    id: string;
+    display_name: string;
+    avatar_path: string | null;
+  } | null;
+  participants?: Array<{
+    user_id: string;
+    display_name: string;
+    avatar_path: string | null;
+  }>;
+  latest_message?: {
+    body: string | null;
+    message_type: string;
+    encryption_version?: string | null;
+    created_at: string;
+    sender_id: string;
+  } | null;
 }
 
 interface DbMessageAttachment {
@@ -45,6 +63,8 @@ interface DbMessageRow {
   reply_to_id: string | null;
   created_at: string;
   edited_at: string | null;
+  encryption_version?: string | null;
+  sender_device_id?: string | null;
   message_attachments?: DbMessageAttachment[];
   profiles?: {
     id: string;
@@ -99,6 +119,44 @@ export function mapDbMessageToUi(
   };
 }
 
+export interface RealtimeMessagePayload {
+  id: string;
+  conversation_id: string;
+  sender_id: string;
+  message_type: 'text' | 'image' | 'file' | 'system';
+  body: string | null;
+  created_at: string;
+  edited_at?: string | null;
+  deleted_at?: string | null;
+}
+
+export function mapRealtimeMessageToUi(
+  row: RealtimeMessagePayload,
+  currentUserId: string,
+  currentUserRole: 'student' | 'ngo',
+  participants: Array<{ id: string; name: string; role: 'student' | 'ngo'; avatar: string }> = [],
+): ChatMessage {
+  const isSelf = row.sender_id === currentUserId;
+  const participant = participants.find((p) => p.id === row.sender_id);
+  const senderRole: 'student' | 'ngo' =
+    participant?.role ??
+    (isSelf ? currentUserRole : currentUserRole === 'student' ? 'ngo' : 'student');
+
+  return {
+    id: row.id,
+    senderId: row.sender_id,
+    senderName: participant?.name ?? (isSelf ? 'You' : 'Participant'),
+    senderRole,
+    senderAvatar: participant?.avatar || DEFAULT_AVATAR,
+    content: row.body ?? '',
+    timestamp: new Date(row.created_at).toLocaleTimeString('en-US', {
+      hour: 'numeric',
+      minute: '2-digit',
+    }),
+    isOutgoing: isSelf,
+  };
+}
+
 const ALLOWED_MESSAGE_MIME_TYPES = new Set([
   'image/jpeg',
   'image/png',
@@ -110,13 +168,16 @@ const ALLOWED_MESSAGE_MIME_TYPES = new Set([
 const MAX_MESSAGE_ATTACHMENT_BYTES = 20971520; // 20 MiB
 
 export const messageService = {
-  async fetchConversations(): Promise<Conversation[]> {
-    const res = await invokeEdgeFunction<{ conversations: DbConversationListItem[] }>(
-      'conversation-list',
-      undefined,
-      { method: 'GET' },
-    );
+  async fetchConversations(
+    currentUserId?: string,
+    currentUserRole?: 'student' | 'ngo',
+  ): Promise<Conversation[]> {
+    const res = await invokeEdgeFunction<{
+      caller_id?: string;
+      conversations: DbConversationListItem[];
+    }>('conversation-list', undefined, { method: 'GET' });
 
+    const callerId = currentUserId || res.caller_id || '';
     const list: Conversation[] = [];
     for (const item of res.conversations ?? []) {
       const conv = item.conversation;
@@ -127,24 +188,88 @@ export const messageService = {
       const updated = new Date(conv.updated_at).getTime();
       const hasUnread = updated > lastRead;
 
+      const participants = item.participants ?? [];
+      const otherMember = participants.find((p) => p.user_id !== callerId);
+      const isCallerStudent =
+        (callerId && conv.student_id === callerId) ||
+        (!conv.student_id && currentUserRole === 'student');
+
+      const studentName =
+        item.student_profile?.display_name ||
+        (conv.student_id
+          ? participants.find((p) => p.user_id === conv.student_id)?.display_name
+          : undefined) ||
+        otherMember?.display_name ||
+        'Professional';
+      const studentAvatar =
+        item.student_profile?.avatar_path ||
+        (conv.student_id
+          ? participants.find((p) => p.user_id === conv.student_id)?.avatar_path
+          : undefined) ||
+        otherMember?.avatar_path ||
+        DEFAULT_AVATAR;
+
+      const orgName = conv.organizations?.display_name ?? 'NPO Partner';
+      const orgAvatar = conv.organizations?.logo_path || '';
+
+      let title: string;
+      let avatar: string;
+      let counterpartRole: 'student' | 'ngo';
+      if (conv.type === 'project_group') {
+        title = orgName;
+        avatar = orgAvatar;
+        counterpartRole = isCallerStudent ? 'ngo' : 'student';
+      } else if (isCallerStudent) {
+        title = orgName;
+        avatar = orgAvatar;
+        counterpartRole = 'ngo';
+      } else {
+        title = studentName;
+        avatar = studentAvatar === DEFAULT_AVATAR ? '' : studentAvatar;
+        counterpartRole = 'student';
+      }
+
+      const previewTime = item.latest_message?.created_at ?? conv.updated_at;
+      const lastMessageText =
+        item.latest_message?.encryption_version === 'signal_v1'
+          ? 'Encrypted message'
+          : item.latest_message?.body?.trim() ||
+            (item.latest_message
+              ? item.latest_message.message_type === 'image'
+                ? '[Image attachment]'
+                : '[File attachment]'
+              : 'Open conversation to view messages');
+
       list.push({
         id: conv.id,
-        title:
-          conv.type === 'project_group'
-            ? `${conv.projects?.title ?? 'Project'} (Team)`
-            : conv.organizations?.display_name ?? 'Project Discussion',
+        title,
         isGroup: conv.type === 'project_group',
-        avatar: conv.organizations?.logo_path || conv.projects?.cover_image_path || DEFAULT_AVATAR,
-        organization: conv.organizations?.display_name ?? 'Community Partner',
+        avatar,
+        organization: orgName,
+        organizationId: conv.organization_id,
+        counterpartRole,
         projectTitle: conv.projects?.title ?? 'Community Project',
-        participants: [],
+        participants: participants.map((p) => ({
+          id: p.user_id,
+          name: p.display_name,
+          role: conv.student_id && p.user_id === conv.student_id ? 'student' : 'ngo',
+          avatar: p.avatar_path || DEFAULT_AVATAR,
+          affiliation:
+            conv.student_id && p.user_id === conv.student_id ? 'Professional' : orgName,
+        })),
+        otherParticipantId:
+          conv.type === 'direct'
+            ? isCallerStudent
+              ? otherMember?.user_id ?? null
+              : conv.student_id ?? otherMember?.user_id ?? null
+            : otherMember?.user_id ?? null,
         messages: [],
         unreadCount: hasUnread ? 1 : 0,
-        timestamp: new Date(conv.updated_at).toLocaleTimeString('en-US', {
+        timestamp: new Date(previewTime).toLocaleTimeString('en-US', {
           hour: 'numeric',
           minute: '2-digit',
         }),
-        lastMessage: 'Open conversation to view messages',
+        lastMessage: lastMessageText,
         firstChatNoticeAcknowledged: true,
       });
     }
@@ -183,8 +308,26 @@ export const messageService = {
       { method: 'GET' },
     );
 
-    const messages = (res.messages ?? []).map((m) =>
-      mapDbMessageToUi(m, currentUserId, currentUserRole),
+    const rawRows = res.messages ?? [];
+    const messages = await Promise.all(
+      rawRows.map(async (m) => {
+        const ui = mapDbMessageToUi(m, currentUserId, currentUserRole);
+        if (m.encryption_version === 'signal_v1') {
+          const dec = await e2eeService.decryptMessage(
+            currentUserId,
+            m.sender_id,
+            m.body,
+            m.encryption_version,
+          );
+          ui.content = dec.text;
+          ui.isEncrypted = true;
+          ui.decryptError = dec.decryptError;
+          ui.attachmentKey = dec.attachmentKey;
+        } else {
+          ui.isEncrypted = false;
+        }
+        return ui;
+      }),
     );
 
     // Resolve short-lived signed URLs for private 'message-attachments' bucket objects
@@ -229,6 +372,8 @@ export const messageService = {
     messageType?: 'text' | 'image' | 'file' | 'system';
     replyToId?: string | null;
     clientMessageId?: string;
+    encryptionVersion?: 'signal_v1' | null;
+    senderDeviceId?: string | null;
   }): Promise<DbMessageRow> {
     const res = await invokeEdgeFunction<
       { message: DbMessageRow },
@@ -238,6 +383,8 @@ export const messageService = {
         message_type: 'text' | 'image' | 'file' | 'system';
         reply_to_id?: string | null;
         client_message_id?: string;
+        encryption_version?: 'signal_v1' | null;
+        sender_device_id?: string | null;
       }
     >('message-send', {
       conversation_id: input.conversationId,
@@ -245,6 +392,8 @@ export const messageService = {
       message_type: input.messageType ?? 'text',
       reply_to_id: input.replyToId ?? null,
       client_message_id: input.clientMessageId,
+      ...(input.encryptionVersion ? { encryption_version: input.encryptionVersion } : {}),
+      ...(input.senderDeviceId ? { sender_device_id: input.senderDeviceId } : {}),
     });
     return res.message;
   },
@@ -257,7 +406,11 @@ export const messageService = {
     return res.last_read_at;
   },
 
-  async uploadAttachmentToStorage(conversationId: string, file: File): Promise<string> {
+  async uploadAttachmentToStorage(
+    conversationId: string,
+    file: File,
+    encryptedBlob?: Blob,
+  ): Promise<string> {
     if (file.size <= 0 || file.size > MAX_MESSAGE_ATTACHMENT_BYTES) {
       throw new Error('Attachment must be between 1 byte and 20 MiB.');
     }
@@ -267,10 +420,11 @@ export const messageService = {
       );
     }
     const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-    const storagePath = `${conversationId}/${Date.now()}_${safeName}`;
+    const suffix = encryptedBlob ? '.enc' : '';
+    const storagePath = `${conversationId}/${Date.now()}_${safeName}${suffix}`;
     const { error } = await supabase.storage
       .from('message-attachments')
-      .upload(storagePath, file, { contentType: file.type, upsert: false });
+      .upload(storagePath, encryptedBlob ?? file, { contentType: file.type, upsert: false });
 
     if (error) {
       throw new Error(`Attachment upload failed: ${error.message}`);

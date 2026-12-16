@@ -23,9 +23,29 @@ port = 54323
 [auth]
 enabled = true
 site_url = "http://127.0.0.1:5173"
-additional_redirect_urls = ["https://localhost:5173"]
+additional_redirect_urls = ["https://localhost:5173", "http://localhost:5173", "http://localhost:5173/reset-password", "http://localhost:5174", "http://localhost:5174/reset-password", "http://127.0.0.1:5174", "http://127.0.0.1:5174/reset-password"]
 jwt_expiry = 3600
 enable_signup = true
+minimum_password_length = 8
+password_requirements = "lower_upper_letters_digits_symbols"
+
+[auth.email]
+enabled = true
+double_confirm_changes = true
+enable_confirmations = true
+otp_length = 6
+otp_expiry = 600
+max_frequency = "45s"
+
+[auth.email.template.confirmation]
+subject = "Verify your EduSolve email address"
+content_path = "./supabase/templates/confirmation.html"
+
+[auth.captcha]
+# Set enabled = true and export TURNSTILE_SECRET_KEY before `supabase start`
+enabled = true
+provider = "turnstile"
+secret = "env(TURNSTILE_SECRET_KEY)"
 
 [storage]
 enabled = true

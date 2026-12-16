@@ -130,7 +130,7 @@ export function mapDbProjectToUi(row: DbProjectRow, currentUserOrgId?: string | 
     durationWeeks,
     commitment: `${weeklyHours} hrs/week`,
     workMode: mapWorkMode(row.work_mode),
-    teamSize: minTeam === maxTeam ? `${minTeam} Student` : `${minTeam}–${maxTeam} Students`,
+    teamSize: minTeam === maxTeam ? `${minTeam} Developer` : `${minTeam}–${maxTeam} Developers`,
     location,
     whyItMatters: row.why_it_matters || row.short_description,
     objectives: row.objectives ?? [],
@@ -141,7 +141,7 @@ export function mapDbProjectToUi(row: DbProjectRow, currentUserOrgId?: string | 
       : [],
     supportingMaterials: [],
     volunteerExpectations: `Commit ~${weeklyHours} hrs/week for ${durationWeeks} weeks (${mapWorkMode(row.work_mode)}).`,
-    materialExpenses: row.material_expenses || 'Zero direct material cost to students.',
+    materialExpenses: row.material_expenses || 'Zero direct material cost to developers.',
     organizationContact: {
       name: org?.display_name ?? 'Partner Coordinator',
       role: 'Authorized Representative',
@@ -155,13 +155,69 @@ export const projectService = {
   async fetchPublishedProjects(options: {
     page?: number;
     pageSize?: number;
+    organizationSearch?: string;
     currentUserOrgId?: string | null;
-  } = {}): Promise<{ projects: Project[]; hasMore: boolean }> {
+  } = {}): Promise<{ projects: Project[]; hasMore: boolean; totalCount: number }> {
     const page = options.page ?? 0;
-    const pageSize = options.pageSize ?? 20;
+    const pageSize = options.pageSize ?? 10;
     const from = page * pageSize;
-    const to = from + pageSize; // fetch +1 to detect hasMore
+    const to = from + pageSize - 1;
+    const searchTerm = (options.organizationSearch ?? '').trim();
 
+    const selectClause = searchTerm
+      ? `
+        id, organization_id, created_by, title, category, short_description, problem_statement,
+        why_it_matters, objectives, required_skills, expected_deliverables, duration_weeks,
+        work_mode, weekly_commitment_hours, team_size_min, team_size_max, constraints,
+        material_expenses, cover_image_path, status, published_at, closed_at, created_at,
+        organizations!inner (
+          id, display_name, city, region, country, logo_path, verification_status,
+          project_posting_enabled, public_contact_email
+        )
+      `
+      : `
+        id, organization_id, created_by, title, category, short_description, problem_statement,
+        why_it_matters, objectives, required_skills, expected_deliverables, duration_weeks,
+        work_mode, weekly_commitment_hours, team_size_min, team_size_max, constraints,
+        material_expenses, cover_image_path, status, published_at, closed_at, created_at,
+        organizations (
+          id, display_name, city, region, country, logo_path, verification_status,
+          project_posting_enabled, public_contact_email
+        )
+      `;
+
+    let query = supabase
+      .from('projects')
+      .select(selectClause, { count: 'exact' })
+      .eq('status', 'published');
+
+    if (searchTerm) {
+      query = query.ilike('organizations.display_name', `%${searchTerm}%`);
+    }
+
+    const { data, error, count } = await query
+      .order('published_at', { ascending: false, nullsFirst: false })
+      .order('created_at', { ascending: false })
+      .range(from, to);
+
+    if (error) {
+      throw new Error(error.message);
+    }
+
+    const rows = (data ?? []) as unknown as DbProjectRow[];
+    const totalCount = count ?? rows.length;
+    const hasMore = from + rows.length < totalCount;
+    return {
+      projects: rows.map((row) => mapDbProjectToUi(row, options.currentUserOrgId)),
+      hasMore,
+      totalCount,
+    };
+  },
+
+  async fetchProjectById(
+    projectId: string,
+    currentUserOrgId?: string | null,
+  ): Promise<Project | null> {
     const { data, error } = await supabase
       .from('projects')
       .select(
@@ -176,22 +232,14 @@ export const projectService = {
         )
       `,
       )
-      .eq('status', 'published')
-      .order('published_at', { ascending: false, nullsFirst: false })
-      .order('created_at', { ascending: false })
-      .range(from, to);
+      .eq('id', projectId)
+      .maybeSingle();
 
     if (error) {
       throw new Error(error.message);
     }
-
-    const rows = (data ?? []) as unknown as DbProjectRow[];
-    const hasMore = rows.length > pageSize;
-    const sliced = hasMore ? rows.slice(0, pageSize) : rows;
-    return {
-      projects: sliced.map((row) => mapDbProjectToUi(row, options.currentUserOrgId)),
-      hasMore,
-    };
+    if (!data) return null;
+    return mapDbProjectToUi(data as unknown as DbProjectRow, currentUserOrgId);
   },
 
   async fetchOrganizationProjects(organizationId: string, includeAllStatuses = false): Promise<Project[]> {
@@ -308,5 +356,12 @@ export const projectService = {
       { project_id: projectId },
     );
     return mapDbProjectToUi(res.project, res.project.organization_id);
+  },
+
+  async deleteProject(projectId: string): Promise<{ deleted: boolean; project_id: string; title: string }> {
+    return invokeEdgeFunction<
+      { deleted: boolean; project_id: string; title: string },
+      { project_id: string }
+    >('project-delete', { project_id: projectId });
   },
 };

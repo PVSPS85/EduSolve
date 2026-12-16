@@ -69,7 +69,7 @@ function formatStudyYear(year: number | null | undefined): string {
   if (year === 2) return '2nd Year';
   if (year === 3) return '3rd Year';
   if (year === 4) return '4th Year';
-  return 'Graduate Student';
+  return 'Graduate Developer';
 }
 
 function mapDbWorkModeToUi(mode: string | null | undefined): 'Remote' | 'Hybrid' | 'In-Person' | 'Flexible' {
@@ -176,7 +176,7 @@ export const profileService = {
 
     const profile: StudentProfileData = {
       id: userId,
-      name: baseProfile?.display_name || 'Student Volunteer',
+      name: baseProfile?.display_name || 'Developer Volunteer',
       avatar:
         baseProfile?.avatar_path ||
         'https://images.unsplash.com/photo-1534528741775-53994a69daeb?crop=entropy&cs=tinysrgb&fit=crop&w=240&h=240',

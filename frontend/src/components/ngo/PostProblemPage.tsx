@@ -5,11 +5,11 @@ import { projectService, mapUiWorkModeToDb, ProjectCreateInput } from '../../ser
 import { aiService, AiProblemStructureResponse } from '../../services/aiService';
 import Button from '../ui/Button';
 import Badge from '../ui/Badge';
-import Input from '../auth/Input';
-import Select from '../auth/Select';
-import AlertBanner from '../auth/AlertBanner';
-import FeedPost from '../feed/FeedPost';
-import Modal from '../ui/Modal';
+import Input from "../ui/Input";
+import Select from "../ui/Select";
+import AlertBanner from "../ui/AlertBanner";
+import PostProblemPreviewModal from './PostProblemPreviewModal';
+import AiPlanReviewPanel from './AiPlanReviewPanel';
 import {
   ArrowLeft,
   ShieldCheck,
@@ -26,11 +26,12 @@ import {
   X,
   FileCheck,
   Sparkles,
-} from '../icons';
+} from "../ui/icons";
 
 export interface PostProblemPageProps {
   onBackToFeed: () => void;
   onProjectPublished: (newProject: Project) => void;
+  initialProject?: Project | null;
   organizationName?: string;
   initialVerificationStatus?: NgoVerificationStatus;
 }
@@ -38,7 +39,8 @@ export interface PostProblemPageProps {
 export default function PostProblemPage({
   onBackToFeed,
   onProjectPublished,
-  organizationName = 'Horizon Community Services',
+  initialProject = null,
+  organizationName = 'Organization',
   initialVerificationStatus = 'verified',
 }: PostProblemPageProps) {
   const { organization } = useAuth();
@@ -78,51 +80,24 @@ export default function PostProblemPage({
   const [whyItMatters, setWhyItMatters] = useState('');
 
   // Section B: Requirements
-  const [skills, setSkills] = useState<string[]>(['UX Design', 'Accessibility', 'Curriculum Design']);
+  const [skills, setSkills] = useState<string[]>([]);
   const [newSkillInput, setNewSkillInput] = useState('');
   const [duration, setDuration] = useState('4 Weeks');
   const [durationWeeks, setDurationWeeks] = useState(4);
   const [workMode, setWorkMode] = useState<'Remote' | 'Hybrid' | 'In-Person'>('Hybrid');
   const [commitment, setCommitment] = useState('4-5 hrs/week');
-  const [teamSize, setTeamSize] = useState('3-4 Student Volunteers');
-  const [location, setLocation] = useState('Chicago, IL (Hybrid)');
-  const [constraints, setConstraints] = useState<string>('Must work on low-bandwidth devices. WCAG AAA contrast standard.');
+  const [teamSize, setTeamSize] = useState('');
+  const [location, setLocation] = useState('');
+  const [constraints, setConstraints] = useState<string>('');
 
   // Section C: Deliverables & Expectations
   const [expectedOutcome, setExpectedOutcome] = useState('');
-  const [deliverables, setDeliverables] = useState<string[]>([
-    'Large-font illustrated navigation guides for seniors',
-    'Interactive digital safety & anti-phishing practice drill',
-    'Facilitator manual for permanent community center staff',
-  ]);
+  const [deliverables, setDeliverables] = useState<string[]>([]);
   const [newDeliverableInput, setNewDeliverableInput] = useState('');
   const [completionCriteria, setCompletionCriteria] = useState('');
-  const [collaborationExpectations, setCollaborationExpectations] = useState(
-    'Weekly 45-minute Saturday Zoom sync + asynchronous Slack milestone check-ins.'
-  );
-  const [materialExpenses, setMaterialExpenses] = useState(
-    'All workshop hardware, print assets, and volunteer commute transit vouchers provided at zero cost.'
-  );
+  const [collaborationExpectations, setCollaborationExpectations] = useState('');
+  const [materialExpenses, setMaterialExpenses] = useState('');
   const [additionalNotes, setAdditionalNotes] = useState('');
-
-  // Section D: Project Image (Single main image)
-  const sampleImages = [
-    {
-      url: 'https://images.unsplash.com/photo-1557734864-c78b6dfef1b1?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&w=1080',
-      label: 'Community Workshop & Student Team',
-    },
-    {
-      url: 'https://images.unsplash.com/photo-1695653422557-3b85c1d6d061?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&w=1080',
-      label: 'Senior Tablet Learning Guidance',
-    },
-    {
-      url: 'https://images.unsplash.com/photo-1719159381981-1327b22aff9b?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&w=1080',
-      label: 'Youth Computer Coding Lab',
-    },
-  ];
-
-  const [projectImage, setProjectImage] = useState<string>(sampleImages[0].url);
-  const [imageAlt, setImageAlt] = useState('Community members collaborating on digital literacy challenges');
 
   // Preview Modal State
   const [previewModalOpen, setPreviewModalOpen] = useState(false);
@@ -134,52 +109,116 @@ export default function PostProblemPage({
   const [draftSavedToast, setDraftSavedToast] = useState(false);
   const [lifecycleBusyId, setLifecycleBusyId] = useState<string | null>(null);
 
-  // AI Problem Structuring state (review-before-apply)
+  // Two-stage AI-assisted problem creation ('intake' -> 'review')
+  const [wizardStage, setWizardStage] = useState<'intake' | 'review'>(
+    initialProject ? 'review' : 'intake',
+  );
+  const [plainProblemInput, setPlainProblemInput] = useState('');
+  const [desiredCompletionDate, setDesiredCompletionDate] = useState('');
+  const [additionalContext, setAdditionalContext] = useState('');
+
+  // AI Problem Structuring state (review-before-save/publish)
   const [aiStructuring, setAiStructuring] = useState(false);
   const [aiStructureError, setAiStructureError] = useState<string | null>(null);
   const [aiProposal, setAiProposal] = useState<AiProblemStructureResponse | null>(null);
 
+  const applyProposalToReviewForm = (proposal: AiProblemStructureResponse) => {
+    setTitle(proposal.suggested_title.slice(0, 180));
+    setDescription(proposal.short_description.slice(0, 300));
+    setLongDescription(
+      proposal.problem_statement_refined.trim() || plainProblemInput.trim(),
+    );
+    setWhyItMatters(
+      proposal.expected_social_impact.trim() ||
+        proposal.intended_beneficiaries.trim() ||
+        '',
+    );
+    if (proposal.required_skills.length > 0) {
+      setSkills(proposal.required_skills);
+    } else if (skills.length === 0) {
+      setSkills(['Communication']);
+    }
+    if (proposal.deliverables.length > 0) {
+      setDeliverables(proposal.deliverables);
+    }
+    if (proposal.objectives.length > 0) {
+      setExpectedOutcome(proposal.objectives[0]);
+    }
+    setDurationWeeks(proposal.estimated_duration_weeks || 6);
+    setDuration(`${proposal.estimated_duration_weeks || 6} Weeks`);
+    setCommitment(`${proposal.estimated_weekly_hours || 5} hrs/week`);
+    setWorkMode(
+      proposal.recommended_work_mode === 'onsite'
+        ? 'In-Person'
+        : proposal.recommended_work_mode === 'hybrid'
+          ? 'Hybrid'
+          : 'Remote',
+    );
+    setTeamSize(
+      `${proposal.suggested_team_size_min}–${proposal.suggested_team_size_max} Professionals`,
+    );
+    const constraintParts = [
+      ...proposal.constraints_to_clarify,
+      additionalContext.trim(),
+      desiredCompletionDate ? `Requested completion date: ${desiredCompletionDate}` : '',
+    ].filter(Boolean);
+    setConstraints(constraintParts.join('\n'));
+  };
+
   const handleStructureWithAi = async () => {
     if (aiStructuring) return;
     if (!effectiveOrgId) {
-      setAiStructureError('You must be signed in as an NGO owner or manager to use AI structuring.');
+      setAiStructureError('You must be signed in as an active organization owner or manager to use AI structuring.');
       return;
     }
-    if (longDescription.trim().length < 20) {
-      setAiStructureError('Please enter at least 20 characters in the Problem Statement before structuring with AI.');
+    const sourceText =
+      wizardStage === 'intake' ? plainProblemInput.trim() : longDescription.trim();
+    if (sourceText.length < 20) {
+      setAiStructureError('Please describe your problem in at least 20 characters so EduSolve AI can analyze it.');
       return;
     }
     setAiStructuring(true);
     setAiStructureError(null);
     try {
-      const proposal = await aiService.structureProblem(effectiveOrgId, longDescription);
+      const proposal = await aiService.structureProblem(effectiveOrgId, sourceText, {
+        desiredCompletionDate,
+        additionalContext,
+      });
       setAiProposal(proposal);
+      applyProposalToReviewForm(proposal);
+      setWizardStage('review');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
       setAiStructureError(
-        err instanceof Error ? err.message : 'Unable to structure problem with AI.',
+        err instanceof Error
+          ? `${err.message} You can still continue manually and save a basic draft.`
+          : 'Unable to generate AI project plan right now. You can continue manually and save a basic draft.',
       );
     } finally {
       setAiStructuring(false);
     }
   };
 
-  const handleApplyAiProposal = () => {
-    if (!aiProposal) return;
-    setTitle(aiProposal.suggested_title.slice(0, 180));
-    setDescription(aiProposal.short_description.slice(0, 300));
-    if (aiProposal.required_skills.length > 0) {
-      setSkills(aiProposal.required_skills);
+  const handleContinueManually = () => {
+    if (plainProblemInput.trim() && !longDescription.trim()) {
+      setLongDescription(plainProblemInput.trim());
     }
-    if (aiProposal.deliverables.length > 0) {
-      setDeliverables(aiProposal.deliverables);
+    if (plainProblemInput.trim() && !description.trim()) {
+      setDescription(plainProblemInput.trim().slice(0, 180));
     }
-    if (aiProposal.objectives.length > 0) {
-      setExpectedOutcome(aiProposal.objectives[0]);
+    if (skills.length === 0) {
+      setSkills(['Communication']);
     }
-    if (aiProposal.constraints_to_clarify.length > 0) {
-      setConstraints(aiProposal.constraints_to_clarify.join('\n'));
+    const extraParts = [
+      additionalContext.trim(),
+      desiredCompletionDate ? `Requested completion date: ${desiredCompletionDate}` : '',
+    ].filter(Boolean);
+    if (extraParts.length > 0 && !constraints.trim()) {
+      setConstraints(extraParts.join('\n'));
     }
-    setAiProposal(null);
+    setAiStructureError(null);
+    setWizardStage('review');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const loadOrgProjects = useCallback(async () => {
@@ -215,10 +254,20 @@ export default function PostProblemPage({
     setDeliverables(proj.deliverables.length > 0 ? proj.deliverables : ['Project deliverable']);
     setConstraints(proj.constraints.join('\n'));
     setMaterialExpenses(proj.materialExpenses);
-    setProjectImage(proj.image);
     setPublishSuccess(false);
     setApiError(null);
   };
+
+  useEffect(() => {
+    if (initialProject) {
+      populateFormFromProject(initialProject);
+      setWizardStage('review');
+    } else {
+      resetFormForNew();
+      setWizardStage('intake');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialProject?.id]);
 
   const resetFormForNew = () => {
     setEditingProjectId(null);
@@ -230,6 +279,17 @@ export default function PostProblemPage({
     setPublishSuccess(false);
     setApiError(null);
   };
+
+  useEffect(() => {
+    if (initialProject) {
+      populateFormFromProject(initialProject);
+      setWizardStage('review');
+    } else {
+      resetFormForNew();
+      setWizardStage('intake');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialProject?.id]);
 
   const parseHoursInt = (val: string): number => {
     const match = val.match(/\d+/);
@@ -286,7 +346,6 @@ export default function PostProblemPage({
     if (!forSaveDraft && !whyItMatters.trim())
       newErrors.whyItMatters = 'Please explain why this problem matters.';
     if (skills.length === 0) newErrors.skills = 'At least one required skill is needed.';
-    if (!projectImage) newErrors.image = 'A project photo is required for the feed post.';
 
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
@@ -312,7 +371,7 @@ export default function PostProblemPage({
       team_size_max: max,
       constraints: constraints.trim() || null,
       material_expenses: materialExpenses.trim() || null,
-      cover_image_path: projectImage || null,
+      cover_image_path: null,
     };
   };
 
@@ -320,7 +379,7 @@ export default function PostProblemPage({
   const handleSaveDraft = async () => {
     setApiError(null);
     if (!effectiveOrgId) {
-      setApiError('You must be signed in as an active NGO owner or manager to save drafts.');
+      setApiError('You must be signed in as an active NPO owner or manager to save drafts.');
       return;
     }
     if (!validateForm(true)) return;
@@ -356,7 +415,7 @@ export default function PostProblemPage({
     setApiError(null);
     if (verificationStatus !== 'verified') return;
     if (!effectiveOrgId) {
-      setApiError('You must be signed in as an active NGO owner or manager to publish.');
+      setApiError('You must be signed in as an active NPO owner or manager to publish.');
       return;
     }
     if (!validateForm()) return;
@@ -422,7 +481,7 @@ export default function PostProblemPage({
       'Create 6 modular Scratch & Python game-building tutorials for children visiting urban community branches after school.'
     );
     setLongDescription(
-      'Public libraries in our neighborhood provide vital safe spaces for youth after 3:30pm. However, branch staff lack structured computational thinking curricula to guide students beyond passive web browsing. This student squad will design and pilot hands-on coding modules that branch librarians can easily run.'
+      'Public libraries in our neighborhood provide vital safe spaces for youth after 3:30pm. However, branch staff lack structured computational thinking curricula to guide students beyond passive web browsing. This professional squad will design and pilot hands-on coding modules that branch librarians can easily run.'
     );
     setWhyItMatters(
       'Over 250 youth visit our westside branch weekly. Early exposure to computational creative expression significantly builds interest in technology careers before secondary school tracking begins.'
@@ -436,7 +495,7 @@ export default function PostProblemPage({
     setDurationWeeks(6);
     setCommitment('4-5 hrs/week');
     setWorkMode('Hybrid');
-    setTeamSize('3-4 Student Volunteers');
+    setTeamSize('3-4 Professional Volunteers');
     setLocation('Chicago, IL (Westside Hub)');
     setErrors({});
   };
@@ -458,8 +517,8 @@ export default function PostProblemPage({
       description ||
       'Create 6 modular Scratch & Python game-building tutorials for children visiting urban community branches after school.',
     longDescription: longDescription || 'Detailed problem context and operational goals.',
-    image: projectImage,
-    imageAlt: imageAlt,
+    image: '',
+    imageAlt: '',
     skills,
     duration,
     durationWeeks,
@@ -500,7 +559,7 @@ export default function PostProblemPage({
             <span className="text-[#D1D5DB] hidden sm:inline">|</span>
             <span className="text-xs font-bold uppercase tracking-wider text-[#836527] bg-[#FAF3E5] px-2.5 py-1 rounded-full border border-[#EDD7AE] hidden sm:inline-flex items-center gap-1">
               <Building2 size={12} />
-              <span>NGO Portal</span>
+              <span>NPO Portal</span>
             </span>
           </div>
 
@@ -536,35 +595,26 @@ export default function PostProblemPage({
         <div className="mb-8">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-2">
             <h1 className="text-2xl sm:text-3xl font-extrabold text-[#14334A] tracking-tight">
-              Post a Community Problem Brief
+              {editingProjectId ? 'Edit Community Problem Brief' : 'Post a Community Problem Brief'}
             </h1>
 
-            {/* Auto-fill / AI structure controls */}
-            <div className="flex items-center gap-3 self-start sm:self-auto">
-              {effectiveOrgId && (
-                <button
-                  type="button"
-                  disabled={aiStructuring}
-                  onClick={() => void handleStructureWithAi()}
-                  className="text-xs font-semibold text-[#836527] bg-[#FAF3E5] hover:bg-[#EDD7AE]/40 border border-[#EDD7AE] px-3 py-1.5 rounded-xl flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                >
-                  <Sparkles size={14} className="text-[#836527]" />
-                  <span>{aiStructuring ? 'Structuring (~90s)...' : 'AI Structure Problem Brief'}</span>
-                </button>
-              )}
-              <button
+            {wizardStage === 'review' && !editingProjectId && (
+              <Button
                 type="button"
-                onClick={handleAutoFill}
-                className="text-xs font-semibold text-[#70A1A8] hover:text-[#14334A] flex items-center gap-1.5 underline cursor-pointer"
+                variant="outline-subtle"
+                size="sm"
+                onClick={() => setWizardStage('intake')}
+                className="text-xs self-start sm:self-auto"
               >
-                <Sparkles size={14} className="text-[#836527]" />
-                <span>Auto-fill sample STEM brief</span>
-              </button>
-            </div>
+                Back to Plain-Language Prompt
+              </Button>
+            )}
           </div>
 
           <p className="text-sm text-[#64748B] leading-relaxed">
-            Articulate a concrete challenge facing your community. Motivated collegiate student teams will browse your brief and apply to collaborate.
+            {wizardStage === 'intake'
+              ? 'Describe your challenge in plain English and share your target date. EduSolve AI will help turn it into an editable project plan.'
+              : 'Review and edit every detail below before saving a draft or publishing to professionals.'}
           </p>
         </div>
 
@@ -583,87 +633,153 @@ export default function PostProblemPage({
           </div>
         )}
 
-        {/* AI Problem Structure Review Card (Review before Apply) */}
+        {/* AI Problem Structure Error & Two-Stage Intake */}
         {aiStructureError && (
-          <div className="mb-6 bg-[#FEF2F2] border border-[#FECACA] rounded-2xl p-4 text-xs text-[#B91C1C]">
-            {aiStructureError}
-          </div>
-        )}
-        {aiProposal && (
-          <div className="mb-8 bg-white rounded-3xl border-2 border-[#EDD7AE] p-6 shadow-xs space-y-4 text-xs">
+          <div className="mb-6 bg-[#FEF2F2] border border-[#FECACA] rounded-2xl p-4 text-xs text-[#B91C1C] space-y-2">
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Sparkles size={16} className="text-[#836527]" />
-                <h3 className="text-sm font-bold text-[#14334A]">
-                  Review AI-Structured Project Proposal
-                </h3>
-              </div>
-              <div className="flex items-center gap-2">
+              <span>{aiStructureError}</span>
+              <button
+                type="button"
+                onClick={() => setAiStructureError(null)}
+                className="font-bold underline cursor-pointer shrink-0"
+              >
+                Dismiss
+              </button>
+            </div>
+            {wizardStage === 'intake' && (
+              <div>
                 <Button
                   type="button"
                   variant="outline-subtle"
                   size="sm"
-                  onClick={() => setAiProposal(null)}
+                  onClick={handleContinueManually}
+                  className="text-xs"
                 >
-                  Dismiss
+                  Continue with Manual Draft
                 </Button>
-                <Button type="button" variant="primary" size="sm" onClick={handleApplyAiProposal}>
-                  Apply to Form
-                </Button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {wizardStage === 'intake' && (
+          <section className="bg-white rounded-3xl border border-[#E5E7EB] p-6 sm:p-8 shadow-xs space-y-6 mb-8">
+            <div className="space-y-1.5">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[#70A1A8] block">
+                Step 1 of 2 · Plain-Language Description
+              </span>
+              <h2 className="text-lg font-bold text-[#14334A]">
+                Tell us what your community needs
+              </h2>
+              <p className="text-xs text-[#64748B] leading-relaxed">
+                No technical background is required. EduSolve AI will suggest team size, skills, milestones, and work mode for you to review.
+              </p>
+            </div>
+
+            <div className="space-y-4">
+              <div>
+                <label
+                  htmlFor="plain-problem-input"
+                  className="text-xs font-semibold text-[#14334A] block mb-1.5"
+                >
+                  Describe the problem in your own words <span className="text-[#A57E59]">*</span>
+                </label>
+                <textarea
+                  id="plain-problem-input"
+                  rows={5}
+                  placeholder="Example: Our rural learning centers need a simple way for students to practice math lessons on basic Android tablets even when internet is unavailable."
+                  value={plainProblemInput}
+                  onChange={(e) => {
+                    setPlainProblemInput(e.target.value);
+                    if (aiStructureError) setAiStructureError(null);
+                  }}
+                  className="w-full bg-[#FAF9F6] text-xs sm:text-sm text-[#183047] placeholder-[#94A3B8] rounded-xl p-3.5 border border-[#E5E7EB] focus:border-[#70A1A8] focus:ring-2 focus:ring-[#70A1A8]/20 outline-none"
+                />
+                <p className="text-[11px] text-[#64748B] mt-1">
+                  Minimum 20 characters ({plainProblemInput.trim().length}/20).
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label
+                    htmlFor="desired-completion-date"
+                    className="text-xs font-semibold text-[#14334A] block mb-1.5"
+                  >
+                    Desired Completion Date (Optional)
+                  </label>
+                  <input
+                    id="desired-completion-date"
+                    type="date"
+                    value={desiredCompletionDate}
+                    onChange={(e) => setDesiredCompletionDate(e.target.value)}
+                    className="w-full bg-[#FAF9F6] text-xs sm:text-sm text-[#183047] rounded-xl px-3.5 py-2.5 border border-[#E5E7EB] focus:border-[#70A1A8] outline-none"
+                  />
+                  <p className="text-[11px] text-[#64748B] mt-1">
+                    AI will evaluate whether this target date is realistic.
+                  </p>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="additional-context-input"
+                    className="text-xs font-semibold text-[#14334A] block mb-1.5"
+                  >
+                    Optional Context or Constraints
+                  </label>
+                  <input
+                    id="additional-context-input"
+                    type="text"
+                    placeholder="e.g., Must work offline, local language support, or weekly in-person visits"
+                    value={additionalContext}
+                    onChange={(e) => setAdditionalContext(e.target.value)}
+                    className="w-full bg-[#FAF9F6] text-xs sm:text-sm text-[#183047] placeholder-[#94A3B8] rounded-xl px-3.5 py-2.5 border border-[#E5E7EB] focus:border-[#70A1A8] outline-none"
+                  />
+                </div>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-[#FAF9F6] p-4 rounded-2xl border border-[#E5E7EB]">
-              <div>
-                <span className="text-[10px] font-bold uppercase text-[#70A1A8] block">
-                  Suggested Title
+            {aiStructuring && (
+              <div className="bg-[#FAF3E5] border border-[#EDD7AE] rounded-2xl p-4 flex items-center gap-3 text-xs text-[#836527]">
+                <div className="w-4 h-4 border-2 border-[#836527]/30 border-t-[#836527] rounded-full animate-spin shrink-0" />
+                <span>
+                  Analyzing your problem, timeline feasibility, and resource plan with EduSolve AI... This can take up to 90 seconds.
                 </span>
-                <strong className="text-[#14334A]">{aiProposal.suggested_title}</strong>
               </div>
-              <div>
-                <span className="text-[10px] font-bold uppercase text-[#70A1A8] block">
-                  Required Skills
-                </span>
-                <span className="text-[#183047]">{aiProposal.required_skills.join(', ')}</span>
-              </div>
-              <div className="sm:col-span-2">
-                <span className="text-[10px] font-bold uppercase text-[#70A1A8] block">
-                  Short Description
-                </span>
-                <p className="text-[#183047] mt-0.5">{aiProposal.short_description}</p>
-              </div>
-              <div>
-                <span className="text-[10px] font-bold uppercase text-[#70A1A8] block">
-                  Objectives
-                </span>
-                <ul className="text-[#64748B] space-y-0.5 mt-0.5">
-                  {aiProposal.objectives.map((o, i) => (
-                    <li key={i}>• {o}</li>
-                  ))}
-                </ul>
-              </div>
-              <div>
-                <span className="text-[10px] font-bold uppercase text-[#70A1A8] block">
-                  Deliverables
-                </span>
-                <ul className="text-[#64748B] space-y-0.5 mt-0.5">
-                  {aiProposal.deliverables.map((d, i) => (
-                    <li key={i}>• {d}</li>
-                  ))}
-                </ul>
-              </div>
-              {aiProposal.risks.length > 0 && (
-                <div className="sm:col-span-2">
-                  <span className="text-[10px] font-bold uppercase text-[#836527] block">
-                    Risks &amp; Constraints to Clarify
-                  </span>
-                  <p className="text-[#836527] mt-0.5">
-                    {[...aiProposal.constraints_to_clarify, ...aiProposal.risks].join(' · ')}
-                  </p>
-                </div>
-              )}
+            )}
+
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2 border-t border-[#F1F5F9]">
+              <button
+                type="button"
+                onClick={handleContinueManually}
+                disabled={aiStructuring}
+                className="text-xs font-semibold text-[#64748B] hover:text-[#14334A] underline cursor-pointer disabled:opacity-50"
+              >
+                Skip AI &amp; Fill Manually
+              </button>
+
+              <Button
+                type="button"
+                variant="primary"
+                size="lg"
+                disabled={aiStructuring}
+                onClick={() => void handleStructureWithAi()}
+                leftIcon={<Sparkles size={16} />}
+                className="w-full sm:w-auto justify-center"
+              >
+                {aiStructuring ? 'Generating Project Plan...' : 'Generate Project Plan with AI'}
+              </Button>
             </div>
-            <p className="text-[11px] text-[#94A3B8]">{aiProposal.disclaimer}</p>
+          </section>
+        )}
+
+        {wizardStage === 'review' && aiProposal && (
+          <div className="mb-8">
+            <AiPlanReviewPanel
+              proposal={aiProposal}
+              desiredCompletionDate={desiredCompletionDate}
+              onClearAiSuggestions={() => setAiProposal(null)}
+            />
           </div>
         )}
 
@@ -678,106 +794,6 @@ export default function PostProblemPage({
             >
               Dismiss
             </button>
-          </div>
-        )}
-
-        {/* Organization Owned Projects Lifecycle Table */}
-        {effectiveOrgId && (
-          <div className="mb-8 bg-white rounded-3xl border border-[#E5E7EB] p-5 sm:p-6 shadow-xs space-y-4">
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <h2 className="text-sm font-bold uppercase tracking-wider text-[#14334A]">
-                  Your Organization&apos;s Problem Briefs
-                </h2>
-                <p className="text-xs text-[#64748B]">
-                  Manage drafts, edit active briefs, publish approved briefs, or close listings.
-                </p>
-              </div>
-              {editingProjectId && (
-                <Button variant="outline-subtle" size="sm" type="button" onClick={resetFormForNew} className="text-xs">
-                  + New Brief
-                </Button>
-              )}
-            </div>
-
-            {loadingProjects ? (
-              <p className="text-xs text-[#64748B]">Loading organization briefs...</p>
-            ) : orgProjects.length === 0 ? (
-              <p className="text-xs text-[#94A3B8]">
-                No briefs created yet. Use the form below to save a draft or publish a new brief.
-              </p>
-            ) : (
-              <div className="space-y-2.5">
-                {orgProjects.map((proj) => (
-                  <div
-                    key={proj.id}
-                    className={`p-3.5 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs ${
-                      editingProjectId === proj.id
-                        ? 'bg-[#EBF4F5]/50 border-[#70A1A8]'
-                        : 'bg-[#FAF9F6] border-[#E5E7EB]'
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-bold text-[#14334A] truncate">{proj.title}</span>
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                            proj.status === 'published'
-                              ? 'bg-[#DCFCE7] text-[#166534]'
-                              : proj.status === 'closed'
-                                ? 'bg-[#F1F5F9] text-[#475569]'
-                                : 'bg-[#FAF3E5] text-[#836527]'
-                          }`}
-                        >
-                          {proj.status ?? 'draft'}
-                        </span>
-                      </div>
-                      <span className="text-[11px] text-[#64748B] block mt-0.5">
-                        {proj.category} · {proj.duration} · {proj.workMode}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center gap-2 shrink-0">
-                      {proj.status !== 'completed' && proj.status !== 'archived' && (
-                        <Button
-                          variant="outline-subtle"
-                          size="sm"
-                          type="button"
-                          onClick={() => populateFormFromProject(proj)}
-                          className="text-xs"
-                        >
-                          Edit
-                        </Button>
-                      )}
-                      {proj.status === 'draft' && isVerified && (
-                        <Button
-                          variant="primary"
-                          size="sm"
-                          type="button"
-                          disabled={lifecycleBusyId === proj.id}
-                          onClick={() => void handleLifecyclePublish(proj.id)}
-                          className="text-xs"
-                        >
-                          {lifecycleBusyId === proj.id ? 'Publishing...' : 'Publish'}
-                        </Button>
-                      )}
-                      {proj.status === 'published' && (
-                        <Button
-                          variant="outline-subtle"
-                          size="sm"
-                          type="button"
-                          disabled={lifecycleBusyId === proj.id}
-                          onClick={() => void handleLifecycleClose(proj.id)}
-                          className="text-xs text-[#B91C1C]"
-                        >
-                          {lifecycleBusyId === proj.id ? 'Closing...' : 'Close'}
-                        </Button>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
           </div>
         )}
 
@@ -799,7 +815,7 @@ export default function PostProblemPage({
               Problem Brief Published Successfully!
             </h3>
             <p className="text-xs sm:text-sm text-[#166534] max-w-md mx-auto leading-relaxed">
-              Your challenge is now live on the EduSolve Shared Project Feed. Student volunteers will be able to review the deliverables and express interest.
+              Your challenge is now live on the EduSolve Shared Project Feed. Professional volunteers will be able to review the deliverables and express interest.
             </p>
             <div className="pt-2 flex justify-center gap-3">
               <Button variant="primary" size="sm" onClick={onBackToFeed}>
@@ -809,7 +825,8 @@ export default function PostProblemPage({
           </div>
         )}
 
-        {/* Main Unified Form Container */}
+        {/* Main Unified Form Container (Stage 2: Review & Edit) */}
+        {wizardStage === 'review' && (
         <form onSubmit={handlePublish} className="bg-white rounded-3xl border border-[#E5E7EB] p-6 sm:p-10 shadow-[0_4px_24px_rgba(20,51,74,0.04)] space-y-10" noValidate>
           
           {/* ========================================================= */}
@@ -902,7 +919,7 @@ export default function PostProblemPage({
               </label>
               <textarea
                 rows={4}
-                placeholder="Describe the operational challenge in full detail. What is the current gap, what have you tried, and what should student volunteers know before joining?"
+                placeholder="Describe the operational challenge in full detail. What is the current gap, what have you tried, and what should professionals know before joining?"
                 value={longDescription}
                 onChange={(e) => {
                   setLongDescription(e.target.value);
@@ -1056,7 +1073,7 @@ export default function PostProblemPage({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <Input
                 label="Target Team Size"
-                placeholder="e.g., 3-4 Student Volunteers"
+                placeholder="e.g., 3-4 Professional Volunteers"
                 value={teamSize}
                 onChange={(e) => setTeamSize(e.target.value)}
               />
@@ -1193,97 +1210,13 @@ export default function PostProblemPage({
                 className="w-full bg-[#FAF9F6] text-xs sm:text-sm text-[#183047] rounded-xl px-3.5 py-2.5 border border-[#E5E7EB] focus:border-[#70A1A8] outline-none"
               />
               <p className="text-[11px] text-[#64748B] mt-1">
-                Notice: In accordance with EduSolve policy, student volunteers must incur zero out-of-pocket costs.
+                Notice: In accordance with EduSolve policy, professionals must incur zero out-of-pocket costs.
               </p>
             </div>
           </div>
 
           {/* ========================================================= */}
-          {/* SECTION D: SINGLE PROJECT IMAGE */}
-          {/* ========================================================= */}
-          <div className="space-y-5 pt-6 border-t border-[#E5E7EB]">
-            <div className="border-b border-[#F1F5F9] pb-3">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-[#70A1A8] block">
-                Section D
-              </span>
-              <h2 className="text-lg font-bold text-[#14334A]">
-                Project Photo (Single Feed Image)
-              </h2>
-            </div>
-
-            {/* Current Image Preview Area */}
-            {projectImage ? (
-              <div className="space-y-3">
-                <div className="relative rounded-2xl overflow-hidden border border-[#E5E7EB] h-64 bg-[#FAF9F6] group">
-                  <img
-                    src={projectImage}
-                    alt={imageAlt}
-                    className="w-full h-full object-cover"
-                  />
-                  <div className="absolute inset-0 bg-[#14334A]/30 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-3">
-                    <button
-                      type="button"
-                      onClick={() => setProjectImage(sampleImages[1].url)}
-                      className="bg-white text-[#14334A] px-3.5 py-2 rounded-xl text-xs font-bold shadow-md cursor-pointer hover:bg-[#FAF9F6]"
-                    >
-                      Replace Photo
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setProjectImage('')}
-                      className="bg-[#EA4335] text-white px-3.5 py-2 rounded-xl text-xs font-bold shadow-md cursor-pointer hover:bg-[#DC2626]"
-                    >
-                      Remove
-                    </button>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between text-xs text-[#64748B] gap-2">
-                  <span>Photo selected for vertical feed post card.</span>
-                  <div className="flex gap-2">
-                    {sampleImages.map((img, idx) => (
-                      <button
-                        type="button"
-                        key={idx}
-                        onClick={() => setProjectImage(img.url)}
-                        className={`text-[11px] px-2.5 py-1 rounded-lg border cursor-pointer ${
-                          projectImage === img.url
-                            ? 'bg-[#14334A] text-white border-[#14334A]'
-                            : 'bg-[#FAF9F6] text-[#64748B] hover:border-[#70A1A8]'
-                        }`}
-                      >
-                        Sample #{idx + 1}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            ) : (
-              /* Upload Empty State */
-              <div className="border-2 border-dashed border-[#C8B294] rounded-2xl p-8 text-center space-y-3 bg-[#FAF9F6]">
-                <div className="w-12 h-12 rounded-2xl bg-white border border-[#E5E7EB] text-[#70A1A8] flex items-center justify-center mx-auto">
-                  <Upload size={22} />
-                </div>
-                <div>
-                  <h4 className="text-sm font-bold text-[#14334A]">Select Project Image</h4>
-                  <p className="text-xs text-[#64748B] mt-0.5">High-resolution horizontal or vertical photo</p>
-                </div>
-                <div className="flex justify-center gap-2 pt-1">
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    type="button"
-                    onClick={() => setProjectImage(sampleImages[0].url)}
-                  >
-                    Select Curated Photo
-                  </Button>
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* ========================================================= */}
-          {/* SECTION E: PUBLISHING ACTIONS & CLEARANCE */}
+          {/* SECTION D: PUBLISHING ACTIONS & CLEARANCE */}
           {/* ========================================================= */}
           <div className="pt-6 border-t border-[#E5E7EB] space-y-4">
             {Object.keys(errors).length > 0 && (
@@ -1370,36 +1303,15 @@ export default function PostProblemPage({
           </div>
 
         </form>
+        )}
 
       </div>
 
-      {/* Preview Feed Post Modal */}
-      <Modal
+      <PostProblemPreviewModal
         isOpen={previewModalOpen}
         onClose={() => setPreviewModalOpen(false)}
-        title="Visual Project Feed Preview"
-        description="This is how student volunteers will see your problem brief in the shared Instagram-style feed."
-        maxWidth="lg"
-      >
-        <div className="text-left -mt-2 space-y-4">
-          <FeedPost
-            project={previewProjectObj}
-            userRole="student"
-            isSaved={false}
-            onToggleSave={() => {}}
-            onDismiss={() => {}}
-            onSelectProject={() => {}}
-            onApply={() => {}}
-          />
-
-          <div className="pt-3 border-t border-[#E5E7EB] flex justify-end gap-2">
-            <Button variant="outline-subtle" size="sm" onClick={() => setPreviewModalOpen(false)}>
-              Back to Form
-            </Button>
-          </div>
-        </div>
-      </Modal>
-
+        previewProjectObj={previewProjectObj}
+      />
     </div>
   );
 }

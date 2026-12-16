@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
 import AuthLayout from './AuthLayout';
-import Input from './Input';
-import PasswordInput from './PasswordInput';
-import Checkbox from './Checkbox';
-import AlertBanner from './AlertBanner';
+import Input from "../ui/Input";
+import PasswordInput from "../ui/PasswordInput";
+import Checkbox from "../ui/Checkbox";
+import AlertBanner from "../ui/AlertBanner";
+import TurnstileWidget, { isTurnstileConfigured } from './TurnstileWidget';
 import Button from '../ui/Button';
-import { Mail, ArrowRight, GoogleIcon, Sparkles } from '../icons';
+import { Mail, ArrowRight } from "../ui/icons";
 import { useAuth } from '../../contexts/AuthContext';
 
 export interface StudentLoginProps {
@@ -32,17 +33,11 @@ export default function StudentLogin({
   const [authError, setAuthError] = useState<string | null>(null);
   const [networkError, setNetworkError] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaError, setCaptchaError] = useState<string | undefined>();
+  const [captchaResetSignal, setCaptchaResetSignal] = useState(0);
 
   const { loginWithPassword } = useAuth();
-
-  // Sample credentials helper for easy demonstration
-  const handleFillDemoStudent = () => {
-    setEmail('student1@edusolve.test');
-    setPassword('');
-    setErrors({});
-    setAuthError(null);
-    setNetworkError(false);
-  };
 
   const validate = () => {
     const newErrors: { email?: string; password?: string } = {};
@@ -70,12 +65,23 @@ export default function StudentLogin({
 
     if (!validate()) return;
 
+    if (isTurnstileConfigured && !captchaToken) {
+      setCaptchaError('Please complete the security verification challenge.');
+      return;
+    }
+
     setIsLoading(true);
 
     try {
-      const resolved = await loginWithPassword(email, password, 'student');
+      const resolved = await loginWithPassword(
+        email,
+        password,
+        'student',
+        captchaToken || undefined,
+      );
       onLoginSuccess(resolved.displayName || email.split('@')[0]);
     } catch (err) {
+      setCaptchaResetSignal((prev) => prev + 1);
       const msg = err instanceof Error ? err.message : 'Authentication failed.';
       if (msg.toLowerCase().includes('fetch') || msg.toLowerCase().includes('network')) {
         setNetworkError(true);
@@ -87,14 +93,6 @@ export default function StudentLogin({
     }
   };
 
-  const handleGoogleSignIn = () => {
-    setIsLoading(true);
-    setTimeout(() => {
-      setIsLoading(false);
-      onLoginSuccess('Alex Chen (Google)');
-    }, 600);
-  };
-
   return (
     <AuthLayout
       role="student"
@@ -102,7 +100,7 @@ export default function StudentLogin({
       subtitle="Continue your journey towards meaningful impact."
       onNavigateHome={onNavigateHome}
       onSwitchRole={onNavigateNgoLogin}
-      switchRoleLabel="NGO Partner Portal"
+      switchRoleLabel="NPO Partner Portal"
     >
       <form onSubmit={handleSubmit} className="space-y-4" noValidate>
         {/* Inline Auth Error Banner */}
@@ -125,24 +123,9 @@ export default function StudentLogin({
           />
         )}
 
-        {/* Quick Demo Helper Strip */}
-        <div className="bg-[#FAF9F6] border border-[#E5E7EB] rounded-xl p-2.5 flex items-center justify-between text-xs">
-          <span className="text-[#64748B] flex items-center gap-1.5">
-            <Sparkles size={13} className="text-[#836527]" />
-            Evaluating prototype?
-          </span>
-          <button
-            type="button"
-            onClick={handleFillDemoStudent}
-            className="font-semibold text-[#14334A] hover:text-[#70A1A8] underline cursor-pointer"
-          >
-            Auto-fill demo credentials
-          </button>
-        </div>
-
         {/* Email Address */}
         <Input
-          label="Student Email Address"
+          label="Professional Email Address"
           type="email"
           name="email"
           required
@@ -190,6 +173,16 @@ export default function StudentLogin({
           </div>
         </div>
 
+        {/* Cloudflare Turnstile CAPTCHA */}
+        <TurnstileWidget
+          onTokenChange={(token) => {
+            setCaptchaToken(token);
+            if (token) setCaptchaError(undefined);
+          }}
+          resetSignal={captchaResetSignal}
+          error={captchaError}
+        />
+
         {/* Primary Sign In Button */}
         <div className="pt-2">
           <Button
@@ -211,38 +204,16 @@ export default function StudentLogin({
           </Button>
         </div>
 
-        {/* Optional Google Social Sign In */}
-        <div className="relative my-4">
-          <div className="absolute inset-0 flex items-center">
-            <div className="w-full border-t border-[#E5E7EB]" />
-          </div>
-          <div className="relative flex justify-center text-xs">
-            <span className="bg-white px-3 text-[#94A3B8] uppercase tracking-wider font-medium">
-              or continue with
-            </span>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          onClick={handleGoogleSignIn}
-          disabled={isLoading}
-          className="w-full inline-flex items-center justify-center gap-2.5 py-2.5 px-4 rounded-xl border border-[#E5E7EB] bg-white text-xs sm:text-sm font-semibold text-[#183047] hover:bg-[#FAF9F6] hover:border-[#C8B294] transition-all duration-200 cursor-pointer shadow-2xs"
-        >
-          <GoogleIcon size={18} />
-          <span>Sign in with Google</span>
-        </button>
-
         {/* Footer Navigation Links */}
         <div className="pt-4 border-t border-[#F1F5F9] space-y-2 text-center text-xs">
           <p className="text-[#64748B]">
-            Don't have a student volunteer account?{' '}
+            Don't have a professional account?{' '}
             <button
               type="button"
               onClick={onNavigateRegister}
               className="font-bold text-[#14334A] hover:text-[#70A1A8] hover:underline cursor-pointer"
             >
-              Create a Student Account
+              Create a Professional Account
             </button>
           </p>
 
@@ -253,7 +224,7 @@ export default function StudentLogin({
               onClick={onNavigateNgoLogin}
               className="font-semibold text-[#836527] hover:underline cursor-pointer"
             >
-              Go to NGO Partner Sign In
+              Go to NPO Partner Sign In
             </button>
           </p>
         </div>

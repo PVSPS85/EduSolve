@@ -18,7 +18,7 @@ import {
   Briefcase,
   AlertTriangle,
   Info,
-} from '../icons';
+} from "../ui/icons";
 import Button from '../ui/Button';
 import Badge from '../ui/Badge';
 import SkillTag from '../ui/SkillTag';
@@ -83,18 +83,6 @@ export default function ProjectDetailsView({
               <Share2 size={14} />
               <span>{copied ? 'Link Copied!' : 'Share'}</span>
             </button>
-
-            <button
-              onClick={() => onToggleSave(project.id)}
-              className={`inline-flex items-center gap-1.5 text-xs font-semibold py-1.5 px-3 rounded-xl border transition-all cursor-pointer ${
-                isSaved
-                  ? 'bg-[#FAF3E5] text-[#836527] border-[#EDD7AE]'
-                  : 'bg-white text-[#64748B] border-[#E5E7EB] hover:border-[#C8B294] hover:text-[#14334A]'
-              }`}
-            >
-              {isSaved ? <BookmarkFilled size={14} className="text-[#836527]" /> : <Bookmark size={14} />}
-              <span>{isSaved ? 'Saved' : 'Save Project'}</span>
-            </button>
           </div>
         </div>
       </div>
@@ -102,30 +90,19 @@ export default function ProjectDetailsView({
       {/* Main Container */}
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-8">
         
-        {/* 2. Hero Media & Title Card */}
+        {/* 2. Text-First Project Header Card */}
         <div className="bg-white rounded-3xl border border-[#E5E7EB] overflow-hidden shadow-[0_8px_30px_rgba(20,51,74,0.05)] mb-8">
-          
-          {/* Main Photo Container */}
-          <div className="relative w-full h-72 sm:h-96 md:h-[420px] bg-[#FAF9F6]">
-            <img
-              src={project.image}
-              alt={project.imageAlt}
-              className="w-full h-full object-cover object-center"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-[#14334A]/85 via-[#14334A]/30 to-transparent" />
-
-            {/* Badges on top */}
-            <div className="absolute top-4 left-4 flex items-center gap-2">
+          <div className="p-6 sm:p-8 bg-white space-y-4">
+            <div className="flex flex-wrap items-center gap-2">
               <Badge variant={categoryVariants[project.category]} size="md">
                 {project.category}
               </Badge>
-              <span className="text-xs font-bold text-white bg-black/40 backdrop-blur-xs px-3 py-1 rounded-full border border-white/20">
+              <span className="text-xs font-bold text-[#14334A] bg-[#FAF9F6] px-3 py-1 rounded-full border border-[#E5E7EB]">
                 {project.workMode}
               </span>
             </div>
 
-            {/* Title & Organization Overlay */}
-            <div className="absolute bottom-6 left-6 right-6 text-white max-w-4xl">
+            <div className="max-w-4xl">
               <button
                 type="button"
                 onClick={() => onSelectNgoProfile?.(project.organization)}
@@ -134,20 +111,20 @@ export default function ProjectDetailsView({
                 <img
                   src={project.organizationAvatar}
                   alt={project.organization}
-                  className="w-8 h-8 rounded-xl object-cover border border-white/30 group-hover:border-white transition-colors"
+                  className="w-8 h-8 rounded-xl object-cover border border-[#E5E7EB] group-hover:border-[#70A1A8] transition-colors"
                 />
-                <span className="text-xs sm:text-sm font-bold uppercase tracking-wider text-[#EDD7AE] group-hover:underline">
+                <span className="text-xs sm:text-sm font-bold uppercase tracking-wider text-[#14334A] group-hover:underline">
                   {project.organization}
                 </span>
                 {project.isVerified && (
-                  <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#836527] bg-[#FAF3E5] px-2 py-0.5 rounded-full">
+                  <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#836527] bg-[#FAF3E5] px-2 py-0.5 rounded-full border border-[#EDD7AE]">
                     <ShieldCheck size={11} />
                     Verified Non-Profit
                   </span>
                 )}
               </button>
 
-              <h1 className="text-2xl sm:text-3xl md:text-4xl font-extrabold text-white tracking-tight leading-tight">
+              <h1 className="text-2xl sm:text-3xl md:text-4xl font-extrabold text-[#14334A] tracking-tight leading-tight">
                 {project.title}
               </h1>
             </div>
@@ -289,7 +266,7 @@ export default function ProjectDetailsView({
               <div className="space-y-4 text-xs sm:text-sm text-[#64748B] leading-relaxed">
                 <div>
                   <h4 className="font-bold text-[#14334A] text-xs uppercase tracking-wider mb-1">
-                    Student Availability Expectations:
+                    Professional Availability Expectations:
                   </h4>
                   <p>{project.volunteerExpectations}</p>
                 </div>
@@ -365,6 +342,17 @@ export default function ProjectDetailsView({
                         Submitted on {existingApplication.submittedAt}
                       </span>
                     </div>
+                  ) : project.status && project.status !== 'published' ? (
+                    <div className="bg-[#FAF3E5] border border-[#EDD7AE] rounded-2xl p-4 text-center space-y-1">
+                      <span className="text-xs font-bold text-[#836527] block">
+                        {project.status === 'in_progress'
+                          ? 'Project Assigned (In Progress)'
+                          : 'Applications Closed'}
+                      </span>
+                      <span className="text-[11px] text-[#64748B] block">
+                        This project is no longer accepting new applications.
+                      </span>
+                    </div>
                   ) : (
                     <Button
                       variant="primary"
@@ -379,31 +367,11 @@ export default function ProjectDetailsView({
                   )
                 ) : (
                   <div className="bg-[#FAF9F6] border border-[#E5E7EB] rounded-2xl p-4 text-center">
-                    <span className="text-xs font-semibold text-[#64748B] block mb-2">
-                      Viewing brief as NGO Representative
+                    <span className="text-xs font-semibold text-[#64748B] block">
+                      Viewing brief as Organization Representative
                     </span>
-                    <Button
-                      variant="outline-subtle"
-                      size="sm"
-                      fullWidth
-                      onClick={() => onApply(project)}
-                      className="justify-center text-xs"
-                    >
-                      Test Student Application Modal
-                    </Button>
                   </div>
                 )}
-
-                <Button
-                  variant="outline-subtle"
-                  size="md"
-                  fullWidth
-                  onClick={() => onToggleSave(project.id)}
-                  leftIcon={isSaved ? <BookmarkFilled size={15} className="text-[#836527]" /> : <Bookmark size={15} />}
-                  className="justify-center py-2.5"
-                >
-                  {isSaved ? 'Saved in Your Bookmarks' : 'Save for Later'}
-                </Button>
               </div>
 
               {/* Required Skills Checklist */}
@@ -422,15 +390,8 @@ export default function ProjectDetailsView({
               <div className="pt-4 border-t border-[#F1F5F9] text-xs">
                 <div className="flex items-center justify-between mb-2.5">
                   <h4 className="font-bold text-[#14334A] uppercase tracking-wider text-[10px]">
-                    Project Lead & Mentorship
+                    Project Lead &amp; Mentorship
                   </h4>
-                  <button
-                    type="button"
-                    onClick={() => onSelectNgoProfile?.(project.organization)}
-                    className="text-[11px] font-semibold text-[#70A1A8] hover:underline cursor-pointer"
-                  >
-                    View NGO Profile
-                  </button>
                 </div>
 
                 <button
