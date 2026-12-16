@@ -1,274 +1,229 @@
 # EduSolve
 
-### Connecting community problems with student-built technology solutions
-
-EduSolve is a proposed AI-assisted social-impact platform that connects NGOs and eligible community organizations with student volunteers who can help develop technology-based solutions to real-world educational, digital-literacy, and community challenges.
-
-The platform aims to help organizations find suitable student collaborators while giving students practical experience, teamwork opportunities, and a meaningful way to contribute to society.
-
-> **Project status:** Planning / early development. Features and technologies described below are proposed and may change as the project is validated and implemented. EduSolve is not yet presented as a production-ready service.
+EduSolve is a full-stack collaboration platform connecting **Professionals** (backend role: `student`) with **Non-Profit Organizations / NPOs** (backend role: `ngo`) to solve real-world community and educational problems through structured problem briefs, team workspaces, task management, end-to-end encrypted messaging, and advisory AI assistance.
 
 ---
 
-## Contents
+## Core Capabilities
 
-- [The problem](#the-problem)
-- [Our proposed solution](#our-proposed-solution)
-- [Who is EduSolve for?](#who-is-edusolve-for)
-- [Planned features](#planned-features)
-- [How it works](#how-it-works)
-- [AI in EduSolve](#ai-in-edusolve)
-- [Privacy and security](#privacy-and-security)
-- [Technology stack](#technology-stack)
-- [High-level architecture](#high-level-architecture)
-- [Proposed repository structure](#proposed-repository-structure)
-- [Development roadmap](#development-roadmap)
-- [Getting started](#getting-started)
-- [Contributing](#contributing)
-- [Project principles](#project-principles)
+### For Professionals (`student` role)
+- **Authentication & Account Security**: Email/password registration and sign-in with Supabase Auth native 6-digit email OTP verification, strong password policy enforcement, Cloudflare Turnstile CAPTCHA verification, and password reset flows (`/register/student`, `/login/student`, `/verify-email/student`).
+- **Role-Aware Dashboard & Profile**: Rich developer/professional profile (`student_profiles`, `student_skills`, `student_portfolio_items`, `student_experiences`, `student_certifications`), availability hours, preferred work mode (`remote`, `onsite`, `hybrid`), and AI profile summary support.
+- **Project Discovery & AI Recommendations**: Browse published projects on `/explore` with search/filtering and ranked, evidence-weighted AI recommendations (`ai-project-recommendations`).
+- **Structured Applications & Single-Assignment Flow**: Submit applications via `submit_project_application` RPC with optional introduction message routed directly into a persistent project conversation.
+- **Private Team Workspace (`/workspaces`, `/workspace`)**: Overview metrics, task tracking (`workspace-task-create`, `workspace-task-update`, `workspace-task-delete`), Supabase Storage deliverable uploads (`workspace-file-finalize`), team membership/invitations, and consolidated GitHub repository activity + daily updates.
+- **End-to-End Encrypted Messaging & Notifications (`/messages`)**: Supabase Realtime messaging with Signal Protocol (X3DH + Double Ratchet via `@privacyresearch/libsignal-protocol-typescript`), Web Crypto AES-GCM attachment encryption, unread tracking, safety blocking/reporting, and header notification bell.
 
-## The problem
+### For Non-Profit Organizations (`ngo` role)
+- **Organization Onboarding & Profile**: Atomic organization registration (`create_organization` RPC) separating public profile fields (`organizations`) from sensitive private records (`organization_private_records`), role-gated updates via `organization-update`, and an advisory AI organization profile summary (`ai-ngo-profile-summary`).
+- **AI-Assisted Problem Brief Structuring (`/post-problem`)**: Describe a community problem in plain language with a target completion date and optionally invoke the multi-agent CrewAI structuring pipeline (`ai-problem-structure`), then review, edit, save draft, or publish (`project-create`, `project-update`, `project-publish`, `project-close`, `project-delete`).
+- **Applicant Evaluation & Atomic Assignment (`/my-projects`)**: Inspect candidate skills, missing skills, portfolio evidence, and experience; update status (`application-decision`); atomically assign the project (`assign_project_to_student` RPC), which provisions the unique `project_workspaces` record, removes the project from open discovery, and grants workspace access.
+- **GitHub Repository Linking & Sync**: Connect GitHub via backend OAuth (`github-oauth-start`, `github-oauth-callback`), browse repositories (`github-repos`), link a workspace repository, and synchronize commits, pull requests, and issues (`github-sync`, `github-disconnect`).
 
-Community organizations may have practical educational or digital-literacy challenges but limited access to technical support. At the same time, students may want to apply their skills to real projects but lack a structured way to find suitable community partners and collaborate with them.
+---
 
-EduSolve is being designed to bridge this gap. These assumptions will need to be validated through conversations with NGOs, students, and other relevant stakeholders before claims about the scale of the problem or the platform's impact are made.
+## Technology Stack & Repository Inventory
 
-## Our proposed solution
+### Frameworks & Libraries
+- **Frontend**: React 19, TypeScript 5.7, Vite 8, React Router 7, Tailwind CSS v4, Lucide Icons (`lucide-react`), Supabase JS SDK (`@supabase/supabase-js` v2.120+), Signal Protocol (`@privacyresearch/libsignal-protocol-typescript`).
+- **Backend & Database**: Supabase Local CLI / Docker stack — PostgreSQL 15 with Row Level Security (RLS), `SECURITY DEFINER` RPCs, Supabase Auth (GoTrue + Mailpit + Cloudflare Turnstile CAPTCHA), Supabase Storage (`workspace-files`, `message-attachments`, `project-covers`), Supabase Realtime, and 36 Deno TypeScript Edge Functions (plus shared utilities in `_shared/`).
+- **AI Service**: Python 3.11+, FastAPI, Uvicorn, Pydantic v2 & `pydantic-settings`, HTTPX, CrewAI (`>=0.100.0,<1.0.0`), pytest / `pytest-asyncio`. Primary local LLM inference uses **Ollama** (`llama3.2-local`) with optional **Gemini** (`FallbackLLMProvider`) or **OpenAI** providers and a deterministic `MockLLMProvider` for automated tests.
 
-EduSolve provides a structured place where eligible organizations can describe community problems, students can discover and apply to relevant opportunities, and approved collaborators can work together in a private project workspace.
+### Complete File & Language Inventory (Tracked Repository Files)
 
-EduSolve is intended to be a **volunteer-based social-impact platform, not a freelancing marketplace**. There will be no bidding system or salary negotiation. Project scope, workload, expected duration, deliverables, and any material or hosting expenses should be disclosed clearly before a student commits.
+Measured from `git ls-files` across the cleaned repository (**258 tracked files**):
 
-## Who is EduSolve for?
+| Category / File Type | Extension | Tracked Files | Lines (Code/Markup) | Primary Usage |
+|---|---|---:|---:|---|
+| TypeScript React | `.tsx` | 75 | 22,122 | Frontend pages, UI components, layouts, modals, workspace/chat views |
+| TypeScript | `.ts` | 64 | 11,473 | Frontend services/types/routes/E2EE (`21`) + Deno Edge Functions & `_shared` (`43`) |
+| Python | `.py` | 46 | 5,778 | FastAPI AI service, CrewAI agents/tasks, single-turn agents, LLM providers, pytest suite |
+| SQL | `.sql` | 16 | 3,548 | PostgreSQL migrations (`11`), local seed scripts (`4`), SQL smoke test (`1`) |
+| JavaScript (ESM) | `.mjs` | 3 | 659 | Presentation demo seed/reset scripts (`2`), backend schema/unit test runner (`1`) |
+| HTML & CSS | `.html` / `.css` | 3 | 140 | Vite `index.html`, Supabase confirmation email template, Tailwind v4 `index.css` |
+| Markdown Documentation | `.md` | 29 | — | Root/module READMEs, architecture/AI docs, historical audits & batch reports |
+| Configuration & Docker | `.json`, `.toml`, `.dev`, `.conf`, no-ext | 14 | — | `package.json`, `tsconfig.json`, `pyproject.toml`, `supabase/config.toml`, Dockerfiles, `nginx.conf`, `.gitignore` |
+| Vector Assets | `.svg` | 8 | — | Local NPO demo logos under `frontend/public/demo-logos/` |
+| **Total Tracked Files** | | **258** | | |
 
-### 1. NGOs and community organizations
+---
 
-- Create an organization profile and submit relevant registration details.
-- Submit community problems with clear goals, required skills, timelines, workload, and deliverables.
-- Review interested students and communicate with them.
-- Approve students or teams for a project.
-- Review the final solution and provide feedback.
+## High-Level Architecture
 
-### 2. Student volunteers
-
-- Create a profile with skills, education, experience, and portfolio links they choose to share.
-- Discover and filter suitable projects.
-- Express interest and discuss project expectations with an organization.
-- Collaborate with approved teammates in a private workspace.
-- Document contributions and learn through real-world project work.
-
-### 3. Platform administrators
-
-- Review organization-verification exceptions and reported activity.
-- Help moderate suspicious or unsafe behaviour.
-- Manage platform-level settings and resolve verification or safety issues.
-
-Project owners remain responsible for selecting collaborators for their own projects. AI will not make the final selection decision.
-
-## Planned features
-
-- **Role-based accounts:** Student, organization representative, and platform administrator.
-- **Organization verification workflow:** Review relevant registration details and available official records, with human review when a result is unclear.
-- **Community problem submissions:** Structured project descriptions, skills, scope, workload, timelines, and deliverables.
-- **Project discovery:** Browse, search, and filter opportunities.
-- **Applications and approvals:** Students express interest; the organization reviews and accepts or declines applicants.
-- **Real-time chat:** Project-related conversations between students and organizations.
-- **AI-assisted chat:** A user can request a summary of the other party's authorized profile and the current project.
-- **Two-way privacy notices:** Both sides see safety guidance before their first chat.
-- **Safety controls:** Report and block options, with sensitive-information warnings where feasible.
-- **Private project workspace:** Approved team members collaborate using basic tasks, deadlines, progress updates, and links or attachments.
-- **Feedback and impact records:** Organizations review deliverables and document outcomes without inventing impact statistics.
-- **Email and in-app notifications:** Important status changes and project events are communicated to users.
-
-Features will be delivered incrementally; this list describes the intended product, not a claim that every feature is already available.
-
-## How it works
-
-1. An organization registers and provides the information required for verification.
-2. EduSolve reviews available evidence; uncertain cases are referred for human review.
-3. An eligible organization submits a clearly scoped community problem.
-4. Students discover projects and express interest.
-5. The student and organization communicate in EduSolve chat.
-6. Either participant can use the AI assistant to understand information they are authorized to view.
-7. The organization approves a student or team.
-8. The backend creates a private project workspace for approved members.
-9. The team develops and submits the solution.
-10. The organization reviews the outcome and provides feedback.
-
-## AI in EduSolve
-
-AI is intended to assist people, not replace their judgement.
-
-### AI-assisted chat summaries
-
-- **Organization view:** A summary of a student's shared skills, relevant experience, portfolio, and stated availability, along with how these relate to the project.
-- **Student view:** A summary of the organization's authorized profile, verification status, and project requirements.
-- **Useful follow-up questions:** Suggestions to help clarify responsibilities, scope, timelines, and expectations.
-
-The AI must distinguish known information from missing information and must not invent qualifications, guarantee that an organization is trustworthy, expose unrelated private conversations, or make final acceptance decisions.
-
-### Future agentic workflows
-
-CrewAI and a separate Python service are being considered for workflows that genuinely require multiple steps, such as structuring a problem statement or preparing an organization-verification report. These are candidates for later implementation, not prerequisites for the initial chat-summary feature. Any agent tools will have limited permissions, and consequential decisions will remain under human control.
-
-## Privacy and security
-
-Privacy and access control are core requirements for EduSolve.
-
-- Enforce permissions in the backend and database; hiding a UI element is not sufficient.
-- Send an AI model only the information the current user is authorized to access.
-- Keep API keys and privileged credentials on the server, never in frontend code.
-- Hash passwords through the chosen authentication provider and use secure session handling.
-- Protect private chat, profile fields, uploaded files, and project workspaces with explicit access rules.
-- Show both students and organization representatives a safety notice before their first chat.
-- Warn about potentially sensitive information where detection is feasible, while making clear that detection cannot catch everything.
-- Provide reporting and blocking workflows for unsafe behaviour.
-- Validate input, restrict uploads, apply rate limits to sensitive endpoints, and record important security-relevant actions.
-- Use browser and API tests to check that users cannot access another person's private data or an unapproved workspace.
-
-Organization verification will depend on the relevant legal form and available records. A matching registration number alone does not prove that every submitted project is legitimate or that an organization has government endorsement. Unclear cases require appropriate human review.
-
-## Technology stack
-
-The stack below is the current proposal. Some tools are selected for the initial product; others are optional candidates for later phases.
-
-| Area | Proposed technologies | Purpose |
-|---|---|---|
-| Frontend | React, TypeScript, Vite | Website and interactive user interfaces |
-| UI and styling | Tailwind CSS, shadcn/ui, Framer Motion | Responsive components and selected animations |
-| Frontend utilities | React Router, TanStack Query, React Hook Form, Zod | Navigation, data fetching, forms, and validation |
-| Backend platform | Supabase, Supabase Edge Functions | Core backend services and protected server-side operations |
-| Database | PostgreSQL, Row Level Security (RLS) | Relational data and access policies |
-| Authentication | Supabase Auth | Registration, login, and session handling |
-| Realtime | Supabase Realtime | Live chat and in-app notification updates |
-| File storage | Supabase Storage | Project files and permitted attachments |
-| AI model | OpenAI API **or** Gemini API (not yet selected) | Summaries, structured extraction, and assistance |
-| Agentic AI | CrewAI, Python, FastAPI (planned candidate) | Separate service for suitable multi-step AI workflows |
-| AI integrations | Controlled function calling; MCP where appropriate | Connect AI to specifically authorized tools |
-| Browser automation | Playwright | End-to-end testing and permitted browser workflows |
-| Email delivery | **Resend (selected)** | Transactional email and important project notifications |
-| In-app notifications | PostgreSQL + Supabase Realtime | Store and deliver notification updates |
-| Testing | Vitest, React Testing Library, Playwright, pytest | Unit, component, and workflow tests |
-| Accessibility | axe-core | Automated accessibility checks |
-| API tools | Postman or Bruno; OpenAPI | API testing and documentation |
-| Security | OWASP Top 10 / ASVS, Dependabot, CodeQL | Security guidance and dependency/code scanning |
-| Code quality | ESLint, Prettier, CodeRabbit | Consistent code and assisted reviews |
-| AI observability | Langfuse (candidate) | AI tracing, evaluation, and usage monitoring |
-| Error monitoring | Sentry (candidate) | Diagnose application errors |
-| Product analytics | PostHog (candidate) | Understand product usage with privacy-aware event tracking |
-| Version control | Git, GitHub | Source control and collaboration |
-| CI/CD | GitHub Actions | Automated checks and builds |
-| Deployment | Vercel (frontend), Supabase (core backend) | Hosting and deployment |
-| AI service hosting | Render + Docker (candidate) | Deploy the separate Python service if needed |
-| Design and planning | Figma, GitHub Issues, GitHub Projects, Mermaid | Design, project tracking, and architecture documentation |
-| External verification | Official registries and permitted APIs; manual review | Check relevant organization information where available |
-
-We will not install every tool at once. Tools will be added when the corresponding feature needs them. Browser automation will not bypass access controls, CAPTCHA, or the terms of an external registry.
-
-## High-level architecture
-
-```mermaid
-flowchart TD
-    U[Students and NGO representatives] --> FE[React + TypeScript frontend]
-    FE --> AUTH[Supabase Auth]
-    FE --> API[Supabase services and Edge Functions]
-    API --> DB[(PostgreSQL + RLS)]
-    API --> RT[Supabase Realtime]
-    API --> FILES[Supabase Storage]
-    API --> EMAIL[Resend email API]
-    API --> LLM[Selected AI model API]
-    API -. suitable multi-step workflows .-> AGENT[Optional CrewAI + Python/FastAPI service]
-    ADMIN[Platform administrator] --> FE
-    TEST[Playwright and automated tests] -. validate workflows .-> FE
+```
+Browser (React 19 + Vite + Signal E2EE)
+   │
+   ├── Auth / PostgREST (RLS) / Storage / Realtime ──► Supabase Gateway (:54321) ──► PostgreSQL 15 (:54322)
+   │
+   └── Edge Functions (/functions/v1/*) ──► Deno Runtime (36 functions + _shared)
+                                               │
+                                               ├──► GitHub OAuth & REST API (github-*)
+                                               │
+                                               └──► FastAPI AI Service (:8000 /internal/v1/*)
+                                                       [Auth via X-Internal-Secret]
+                                                       ├──► Ollama (:11434, llama3.2-local)
+                                                       └──► Gemini API (optional fallback)
 ```
 
-All access to protected data and privileged actions must be checked by trusted backend services and database policies. The frontend is not the security boundary.
+Detailed architectural diagrams, data flows, database tables, Edge Functions, and security rules are documented in [ARCHITECTURE.md](docs/ARCHITECTURE.md).
+The FastAPI + CrewAI + LLM provider design is documented in [AI_AGENT.md](docs/AI_AGENT.md).
 
-## Proposed repository structure
+---
 
-The exact layout will be finalized when the application scaffold is created. One possible structure is:
+## Repository Structure
 
 ```text
-edusolve/
-├── apps/
-│   └── web/                  # React + TypeScript frontend
-├── services/
-│   └── ai-service/           # Optional Python + FastAPI + CrewAI service
+EduSolve/
+├── frontend/                   # React 19 + TypeScript + Vite SPA
+│   ├── public/demo-logos/      # 8 local SVG demo organization logos
+│   └── src/
+│       ├── components/         # auth, chat, dashboard, feed, landing, layout, legal, ngo, profile, ui, workspace
+│       ├── contexts/           # AuthContext.tsx
+│       ├── lib/                # supabase.ts, e2eeStore.ts (IndexedDB Signal keystore)
+│       ├── services/           # api.ts, authService.ts, aiService.ts, e2eeService.ts, messageService.ts, ...
+│       ├── routeConfig.ts      # Screen-to-URL route table
+│       └── App.tsx             # React Router routes and guarded portals
 ├── supabase/
-│   ├── migrations/           # Database schema and policy changes
-│   └── functions/            # Edge Functions
-├── tests/                    # Shared or end-to-end tests
-├── docs/                     # Requirements and architecture notes
-├── .github/
-│   └── workflows/            # CI checks
-├── .env.example              # Safe variable names; no secrets
-└── README.md
+│   ├── config.toml             # Local Supabase ports, Auth/OTP, Turnstile CAPTCHA, Storage config
+│   ├── functions/              # 36 Edge Functions + _shared helpers (auth, cors, errors, validation, aiClient, githubClient)
+│   ├── migrations/             # 11 sequential PostgreSQL migrations (202610290001..202612160006)
+│   └── templates/              # Custom email confirmation HTML template
+├── ai-service/                 # FastAPI + CrewAI internal AI service
+│   ├── app/
+│   │   ├── agents/             # CrewAI problem_scoper + single_turn chat & profile agents
+│   │   ├── api/v1/             # /internal/v1/* endpoints
+│   │   ├── core/               # LLM factory/providers (Ollama, Gemini, OpenAI, Mock), logging, constant-time auth
+│   │   ├── schemas/            # Pydantic request/response contracts
+│   │   └── services/           # Deterministic recommendation scorer & explanation service
+│   └── tests/                  # Pytest unit/integration test suite (8 test modules)
+├── backend/                    # Backend unit test script (run_all_tests.mjs) and notes
+├── database/                   # Local SQL seeds, demo dataset scripts (.mjs), and smoke_test.sql
+└── docs/                       # ARCHITECTURE.md, AI_AGENT.md, database-reference/, audits/, batch-reports/
 ```
-
-## Development roadmap
-
-### Phase 1 — Core platform
-
-- [ ] Finalize scope and user journeys.
-- [ ] Create the frontend and backend project scaffold.
-- [ ] Implement authentication and role-aware profiles.
-- [ ] Implement organization verification status and problem submissions.
-- [ ] Build project discovery, applications, and organization approval.
-- [ ] Add private chat and first-chat privacy notices.
-- [ ] Add the AI profile-summary feature with server-side privacy filtering.
-- [ ] Create private workspaces for approved project members.
-- [ ] Add Resend emails and persistent in-app notifications.
-- [ ] Test permissions, core workflows, and accessibility.
-
-### Phase 2 — Safety and collaboration improvements
-
-- [ ] Add reporting, blocking, and moderation workflows.
-- [ ] Add feasible sensitive-information warnings.
-- [ ] Add better project recommendations and progress notifications.
-- [ ] Add organization feedback and impact records.
-- [ ] Add monitoring and AI evaluation where needed.
-
-### Phase 3 — Advanced capabilities
-
-- [ ] Evaluate CrewAI workflows for multi-step tasks.
-- [ ] Improve permitted organization-registry checks and human-review tooling.
-- [ ] Add optional browser push notifications if users need them.
-- [ ] Evaluate additional integrations based on feedback and evidence.
-
-## Getting started
-
-The technology plan is being finalized before implementation. Runnable installation and environment setup instructions will be added when the initial project scaffold is available.
-
-When development begins:
-
-1. Clone the repository.
-2. Install the required Node.js and Python versions for the selected services.
-3. Configure a Supabase project and apply database migrations.
-4. Copy `.env.example` to a local environment file and supply the required values.
-5. Run the frontend and any enabled backend services using the project scripts.
-
-**Never commit real API keys, database passwords, service-role keys, or other secrets.** Frontend environment variables are public to the browser; privileged credentials must remain in trusted server-side environments.
-
-## Contributing
-
-Contributions, ideas, issue reports, and feedback are welcome as the project takes shape. Before opening a pull request:
-
-1. Discuss large feature changes through an issue.
-2. Keep changes focused and document important decisions.
-3. Add or update tests for changed behaviour.
-4. Never include credentials or private user data in code, logs, screenshots, or test fixtures.
-
-Contribution guidelines and licensing details will be added when the repository conventions and license are finalized.
-
-## Project principles
-
-- **Community first:** Prioritize genuine community needs and stakeholder feedback.
-- **Responsible volunteering:** Clearly disclose work, timelines, deliverables, and expected costs.
-- **Privacy by design:** Share only the information required for the task and authorized for the viewer.
-- **Human oversight:** Keep consequential verification and selection decisions reviewable by people.
-- **Honest impact:** Report measured outcomes, not invented statistics or unsupported claims.
-- **Build incrementally:** Prefer a secure, working MVP over unnecessary infrastructure.
 
 ---
 
-**EduSolve — Students and communities solving real problems together.**
+## Prerequisites
+
+- **Node.js** 20+ and **npm**
+- **Python** 3.11+ and `pip`
+- **Docker** (Docker Desktop / Docker Engine) and **Supabase CLI**
+- **Deno** (for type-checking Edge Functions or running `backend/tests/run_all_tests.mjs`)
+- **Ollama** (optional for local AI inference; configured for model `llama3.2-local` on `http://127.0.0.1:11434`)
+
+---
+
+## Environment Configuration (Local Setup)
+
+Never commit `.env` or `.env.local` files. Create the following local environment files with your own local credentials/keys before starting services:
+
+### 1. `frontend/.env.local`
+```dotenv
+VITE_SUPABASE_URL=http://127.0.0.1:54321
+VITE_SUPABASE_ANON_KEY=<local-supabase-anon-key>
+VITE_TURNSTILE_SITE_KEY=<cloudflare-turnstile-site-key>
+```
+
+### 2. `supabase/.env.local`
+```dotenv
+SUPABASE_URL=http://127.0.0.1:54321
+SUPABASE_ANON_KEY=<local-supabase-anon-key>
+AI_SERVICE_URL=http://host.docker.internal:8000
+AI_SERVICE_SHARED_SECRET=<shared-secret-matching-ai-service>
+ENVIRONMENT=development
+TURNSTILE_SECRET_KEY=<cloudflare-turnstile-secret-key>
+GITHUB_CLIENT_ID=<github-oauth-client-id>
+GITHUB_CLIENT_SECRET=<github-oauth-client-secret>
+```
+> **GitHub OAuth Callback URL (local)**: `http://127.0.0.1:54321/functions/v1/github-oauth-callback`
+
+### 3. `ai-service/.env`
+```dotenv
+APP_ENV=development
+APP_HOST=127.0.0.1
+APP_PORT=8000
+LOG_LEVEL=INFO
+LLM_PROVIDER=ollama
+LLM_MODEL=llama3.2-local
+OLLAMA_BASE_URL=http://127.0.0.1:11434
+GEMINI_FALLBACK_ENABLED=false
+# GEMINI_API_KEY=<optional-fallback-key>
+AI_SERVICE_SHARED_SECRET=<shared-secret-matching-supabase-edge-functions>
+```
+
+---
+
+## Running Locally
+
+### 1. Start Local Supabase (Database, Auth, Storage, Realtime)
+```bash
+supabase start
+```
+To serve Edge Functions locally with your `supabase/.env.local` secrets:
+```bash
+supabase functions serve --env-file supabase/.env.local
+```
+- Supabase Studio: `http://127.0.0.1:54323`
+- Mailpit (local confirmation OTP & password-reset emails): `http://127.0.0.1:54324`
+
+### 2. Start Ollama (for Local AI Inference)
+```bash
+ollama serve
+ollama run llama3.2-local
+```
+
+### 3. Start the FastAPI AI Service
+```bash
+cd ai-service
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
+uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+```
+
+### 4. Start the React + Vite Frontend
+```bash
+cd frontend
+npm install
+npm run dev
+```
+Open `http://localhost:5173`.
+
+---
+
+## Verification & Testing
+
+- **Frontend type-check and production bundle**:
+  ```bash
+  cd frontend && npx tsc --noEmit && npm run build
+  ```
+- **AI service test suite** (runs offline against FastAPI `TestClient` + `MockLLMProvider` / mocked HTTP calls):
+  ```bash
+  cd ai-service && python3 -m pytest
+  ```
+- **Backend contract & validator unit tests**:
+  ```bash
+  deno run backend/tests/run_all_tests.mjs
+  ```
+- **Database smoke test** (requires local Supabase Postgres running on port `54322`):
+  ```bash
+  psql -h localhost -p 54322 -U postgres -d postgres -f database/tests/smoke_test.sql
+  ```
+
+---
+
+## Known Limitations & Honest Operational Notes
+
+1. **AI Provider Support**: `ai-service` implements `OllamaProvider` (default local), `GeminiProvider` (optional fallback), `OpenAIProvider`, and `MockLLMProvider`. No Groq provider is implemented in the codebase.
+2. **End-to-End Encryption Scope**: Signal Protocol (`libsignal-protocol-typescript`) encrypts newly sent messages (`encryption_version = 1`, `signal_x3dh_dr`) when registered recipient devices exist (`user_e2ee_devices` / `user_e2ee_prekeys`), and message attachments use per-attachment AES-256-GCM keys wrapped inside the encrypted message payload. Legacy messages with `encryption_version IS NULL` remain plaintext, and device keys reside only in browser IndexedDB (`edusolve_e2ee_<userId>`) without cross-device key backup or recovery.
+3. **E2EE AI Summary Consent**: By design, `ai-chat-summary` refuses to read E2EE ciphertext server-side (`422 E2EE_PROTECTED`) unless the authenticated user explicitly supplies decrypted `shared_messages` from their browser session.
+4. **External Credentials**: Cloudflare Turnstile (`VITE_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY`) and GitHub OAuth (`GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`) are configured via environment variables and require valid local keys to enforce CAPTCHA or complete live OAuth handshakes.
+5. **Local Demo Data Isolation**: Local demo seed scripts (`database/seeds/*.sql`, `database/seeds/seed_presentation_demo.mjs`) are strictly for local Supabase development and must never run against remote production databases.
+
+---
+
+## Contributing & Conventions
+
+- Keep database schema changes inside sequential `supabase/migrations/*.sql` files with RLS enabled and explicit search paths (`set search_path = ''`) on `SECURITY DEFINER` functions.
+- Never place service-role keys, `AI_SERVICE_SHARED_SECRET`, `GITHUB_CLIENT_SECRET`, or LLM provider API keys in `frontend/` code or `VITE_*` variables.
+- Preserve existing backend role identifiers (`student` and `ngo`) in database/Edge Function contracts; user-facing frontend terminology maps `student` -> Professional and `ngo` -> NPO.

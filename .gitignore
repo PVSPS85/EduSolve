@@ -24,9 +24,18 @@ build/
 __pycache__/
 *.py[cod]
 *$py.class
+*.egg-info/
+.pytest_cache/
 .venv/
 venv/
 env/
+
+# Browser testing, coverage & audit artifacts
+audit_*.png
+playwright-report/
+.playwright-mcp/
+test-results/
+coverage/
 
 # OS metadata
 .DS_Store
