@@ -4,19 +4,14 @@ import {
   CheckSquare,
   Folder,
   Users,
-  Clock,
-  MessageSquare,
-} from '../icons';
+} from "../ui/icons";
 
 export type WorkspaceTabId =
   | 'overview'
   | 'tasks'
-  | 'progress'
   | 'files'
   | 'team'
-  | 'github'
-  | 'updates'
-  | 'messages';
+  | 'github';
 
 export interface WorkspaceTabsProps {
   activeTab: WorkspaceTabId;
@@ -24,8 +19,6 @@ export interface WorkspaceTabsProps {
   tasksCount: number;
   filesCount: number;
   teamCount: number;
-  updatesCount: number;
-  progressCount: number;
   githubCount: number;
 }
 
@@ -35,19 +28,14 @@ export default function WorkspaceTabs({
   tasksCount,
   filesCount,
   teamCount,
-  updatesCount,
-  progressCount,
   githubCount,
 }: WorkspaceTabsProps) {
   const tabs: { id: WorkspaceTabId; label: string; icon: any; count?: number }[] = [
     { id: 'overview', label: 'Project Overview', icon: Activity },
     { id: 'tasks', label: 'Tasks', icon: CheckSquare, count: tasksCount },
-    { id: 'progress', label: 'Daily Progress', icon: Clock, count: progressCount },
     { id: 'files', label: 'Files & Deliverables', icon: Folder, count: filesCount },
     { id: 'team', label: 'Team', icon: Users, count: teamCount },
-    { id: 'github', label: 'GitHub Activity', icon: Activity, count: githubCount },
-    { id: 'updates', label: 'Activity', icon: Clock, count: updatesCount },
-    { id: 'messages', label: 'Messages', icon: MessageSquare },
+    { id: 'github', label: 'GitHub Activities', icon: Activity, count: githubCount },
   ];
 
   return (

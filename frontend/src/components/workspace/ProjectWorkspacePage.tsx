@@ -11,15 +11,13 @@ import {
 } from '../../types';
 import { SAMPLE_WORKSPACE_PROJECT } from '../../data/workspaceData';
 import { workspaceService } from '../../services/workspaceService';
-import AlertBanner from '../auth/AlertBanner';
+import AlertBanner from "../ui/AlertBanner";
 import WorkspaceHeader from './WorkspaceHeader';
 import WorkspaceTabs, { WorkspaceTabId } from './WorkspaceTabs';
 import WorkspaceOverviewTab from './WorkspaceOverviewTab';
 import WorkspaceTasksTab from './WorkspaceTasksTab';
 import WorkspaceFilesTab from './WorkspaceFilesTab';
 import WorkspaceTeamTab from './WorkspaceTeamTab';
-import WorkspaceUpdatesTab from './WorkspaceUpdatesTab';
-import WorkspaceDailyProgressTab from './WorkspaceDailyProgressTab';
 import WorkspaceGithubTab from './WorkspaceGithubTab';
 
 export interface ProjectWorkspacePageProps {
@@ -69,8 +67,11 @@ export default function ProjectWorkspacePage({
   };
 
   const activityAuthor = (role: 'student' | 'ngo') => ({
-    name: role === 'student' ? 'Alex Chen' : project.authorizedRepresentative || 'Pooja Sharma',
-    role: role === 'student' ? 'Assigned Student Lead' : 'Authorized NGO Representative',
+    name:
+      role === 'student'
+        ? project.assignedStudent || 'Professional Member'
+        : project.authorizedRepresentative || 'Organization Representative',
+    role: role === 'student' ? 'Assigned Professional Lead' : 'Authorized Organization Representative',
     avatar:
       role === 'student'
         ? 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?crop=entropy&cs=tinysrgb&fit=crop&w=120&h=120'
@@ -189,7 +190,7 @@ export default function ProjectWorkspacePage({
           id: `activity-member-${Date.now()}`,
           author: activityAuthor('ngo'),
           timestamp: 'Just now',
-          content: `${newMember.name} was approved by the NGO and added to the active project team.`,
+          content: `${newMember.name} was approved by the NPO and added to the active project team.`,
         },
         ...prev.updates,
       ],
@@ -289,9 +290,7 @@ export default function ProjectWorkspacePage({
         tasksCount={project.tasks.length}
         filesCount={project.files.length}
         teamCount={project.team.length}
-        updatesCount={project.updates.length}
-        progressCount={project.dailyProgress.length}
-        githubCount={project.githubEvents.length}
+        githubCount={project.githubEvents.length + project.dailyProgress.length}
       />
 
       {/* 3. Tab Views Content Area */}
@@ -323,16 +322,6 @@ export default function ProjectWorkspacePage({
                 onOpenStudentProfile?.(m?.name);
               }
             }}
-          />
-        )}
-
-        {activeTab === 'progress' && (
-          <WorkspaceDailyProgressTab
-            reports={project.dailyProgress}
-            tasks={project.tasks}
-            userRole={userRole}
-            onSubmit={handleDailyProgress}
-            onOpenMessages={onNavigateMessages}
           />
         )}
 
@@ -384,18 +373,9 @@ export default function ProjectWorkspacePage({
             connected={project.githubConnected}
             repository={project.githubRepository}
             events={project.githubEvents}
-            onConnect={handleGithubConnect}
-          />
-        )}
-
-        {/* UPDATES TAB */}
-        {activeTab === 'updates' && (
-          <WorkspaceUpdatesTab
+            dailyProgress={project.dailyProgress}
             updates={project.updates}
-            tasks={project.tasks}
-            teamMembers={project.team}
-            userRole={userRole}
-            onPostUpdate={handlePostUpdate}
+            onConnect={handleGithubConnect}
           />
         )}
 

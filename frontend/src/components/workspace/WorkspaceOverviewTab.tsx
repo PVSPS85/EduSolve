@@ -16,12 +16,12 @@ import {
   FileText,
   User,
   Building2,
-} from '../icons';
+} from "../ui/icons";
 
 export interface WorkspaceOverviewTabProps {
   project: WorkspaceProject;
   onNavigateTab: (
-    tab: 'tasks' | 'progress' | 'files' | 'team' | 'github' | 'updates' | 'messages',
+    tab: 'tasks' | 'files' | 'team' | 'github',
   ) => void;
   onOpenTaskDetails: (task: WorkspaceTask) => void;
   onSelectMember: (memberId: string) => void;
@@ -37,6 +37,10 @@ export default function WorkspaceOverviewTab({
   const completedTasks = project.tasks.filter((t) => t.status === 'completed').length;
   const inProgressTasks = project.tasks.filter((t) => t.status === 'in-progress').length;
   const todoTasks = project.tasks.filter((t) => t.status === 'todo').length;
+  const actualProgressPercent =
+    project.tasks.length > 0
+      ? Math.round((completedTasks / project.tasks.length) * 100)
+      : 0;
 
   // Imminent tasks (top 3)
   const upcomingTasks = project.tasks.slice(0, 3);
@@ -83,42 +87,25 @@ export default function WorkspaceOverviewTab({
               <Sparkles size={13} className="text-[#836527]" />
               <span>Project Mission Brief</span>
             </span>
-            <span className="text-xs text-[#64748B]">
-              Approved Cohort Alpha
-            </span>
           </div>
-
-          <h2 className="text-base sm:text-lg font-bold text-[#14334A] leading-snug">
-            {project.title}
-          </h2>
 
           <p className="text-xs sm:text-sm text-[#183047] leading-relaxed">
             {project.summary}
           </p>
 
           <div className="pt-2 flex flex-wrap items-center gap-4 text-xs text-[#64748B] border-t border-[#F1F5F9]">
-            <span className="flex items-center gap-1.5">
-              <Building2 size={13} className="text-[#836527]" />
-              <span>NGO: <strong className="text-[#14334A]">{project.organization}</strong></span>
-            </span>
-            <span>•</span>
             <span>
               Representative:{' '}
               <strong className="text-[#14334A]">
-                {project.authorizedRepresentative || 'Authorized NGO Lead'}
+                {project.authorizedRepresentative || 'Authorized NPO Lead'}
               </strong>
             </span>
             <span>•</span>
             <span>
-              Assigned Student:{' '}
+              Assigned Professional:{' '}
               <strong className="text-[#14334A]">
-                {project.assignedStudent || 'Approved Student Lead'}
+                {project.assignedStudent || 'Approved Professional Lead'}
               </strong>
-            </span>
-            <span>•</span>
-            <span className="flex items-center gap-1.5">
-              <Calendar size={13} className="text-[#70A1A8]" />
-              <span>Oct 1 – Nov 15, 2026 (6 Weeks)</span>
             </span>
             <span>•</span>
             <span className="flex items-center gap-1.5">
@@ -154,17 +141,19 @@ export default function WorkspaceOverviewTab({
             </span>
             <div className="flex items-baseline gap-2">
               <span className="text-3xl sm:text-4xl font-extrabold text-[#14334A] tracking-tight">
-                {project.progressPercent}%
+                {actualProgressPercent}%
               </span>
-              <span className="text-xs font-semibold text-[#16A34A]">
-                On Schedule
+              <span className="text-xs font-semibold text-[#64748B]">
+                {project.tasks.length === 0
+                  ? 'No tasks yet'
+                  : `${completedTasks} of ${project.tasks.length} tasks done`}
               </span>
             </div>
 
             {/* Progress bar */}
             <div className="w-full h-2.5 bg-[#FAF9F6] rounded-full overflow-hidden border border-[#E5E7EB] mt-3">
               <div
-                style={{ width: `${project.progressPercent}%` }}
+                style={{ width: `${actualProgressPercent}%` }}
                 className="h-full bg-gradient-to-r from-[#70A1A8] to-[#14334A] rounded-full"
               />
             </div>
@@ -186,10 +175,6 @@ export default function WorkspaceOverviewTab({
               <strong className="text-sm font-extrabold text-[#16A34A]">{completedTasks}</strong>
             </div>
           </div>
-
-          <p className="text-[10px] text-[#94A3B8] text-center">
-            * All figures are illustrative milestone progress indicators.
-          </p>
         </div>
 
       </div>
@@ -203,17 +188,9 @@ export default function WorkspaceOverviewTab({
             <div className="flex items-center gap-2">
               <CheckSquare size={16} className="text-[#70A1A8]" />
               <h3 className="font-bold text-sm text-[#14334A] uppercase tracking-wider">
-                Upcoming Tasks & Milestones
+                Upcoming Tasks &amp; Milestones ({project.tasks.length})
               </h3>
             </div>
-
-            <button
-              onClick={() => onNavigateTab('tasks')}
-              className="text-xs font-bold text-[#14334A] hover:text-[#70A1A8] flex items-center gap-1 cursor-pointer hover:underline"
-            >
-              <span>View All Tasks ({project.tasks.length})</span>
-              <ArrowRight size={13} />
-            </button>
           </div>
 
           {/* Imminent Tasks list */}
@@ -253,17 +230,6 @@ export default function WorkspaceOverviewTab({
               </div>
             ))}
           </div>
-
-          <div className="pt-2 text-center">
-            <Button
-              variant="outline-subtle"
-              size="sm"
-              onClick={() => onNavigateTab('tasks')}
-              className="w-full sm:w-auto text-xs"
-            >
-              Open Full Tasks List
-            </Button>
-          </div>
         </div>
 
         {/* Team Members Preview (4 cols) */}
@@ -275,13 +241,6 @@ export default function WorkspaceOverviewTab({
                 Project Squad ({project.team.length})
               </h3>
             </div>
-
-            <button
-              onClick={() => onNavigateTab('team')}
-              className="text-xs font-semibold text-[#70A1A8] hover:underline cursor-pointer"
-            >
-              Manage
-            </button>
           </div>
 
           <div className="space-y-3">
@@ -309,68 +268,13 @@ export default function WorkspaceOverviewTab({
                 </div>
 
                 <span className="text-[10px] font-bold text-[#70A1A8] bg-[#EBF4F5] px-2 py-0.5 rounded-md shrink-0">
-                  {member.isNgoLead ? 'NGO Lead' : 'Student'}
+                  {member.isNgoLead ? 'NPO Lead' : 'Professional'}
                 </span>
               </button>
             ))}
           </div>
         </div>
 
-      </div>
-
-      {/* 3. Recent Activity Section */}
-      <div className="bg-white rounded-3xl border border-[#E5E7EB] p-6 sm:p-7 shadow-xs space-y-4">
-        <div className="flex items-center justify-between pb-3 border-b border-[#F1F5F9]">
-          <div className="flex items-center gap-2">
-            <Clock size={16} className="text-[#70A1A8]" />
-            <h3 className="font-bold text-sm text-[#14334A] uppercase tracking-wider">
-              Recent Project Activity & Milestones
-            </h3>
-          </div>
-
-          <button
-            onClick={() => onNavigateTab('updates')}
-            className="text-xs font-bold text-[#14334A] hover:text-[#70A1A8] flex items-center gap-1 cursor-pointer hover:underline"
-          >
-            <span>View All Updates</span>
-            <ArrowRight size={13} />
-          </button>
-        </div>
-
-        <div className="space-y-3">
-          {project.updates.map((update) => (
-            <div
-              key={update.id}
-              className="p-3.5 sm:p-4 rounded-2xl bg-[#FAF9F6] border border-[#E5E7EB] flex items-start gap-3.5 text-xs"
-            >
-              <img
-                src={update.author.avatar}
-                alt={update.author.name}
-                className="w-8 h-8 rounded-xl object-cover shrink-0 border border-[#E5E7EB] mt-0.5"
-              />
-
-              <div className="flex-1 space-y-1">
-                <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <div className="flex items-center gap-2">
-                    <strong className="text-[#14334A]">{update.author.name}</strong>
-                    <span className="text-[11px] text-[#64748B]">({update.author.role})</span>
-                  </div>
-                  <span className="text-[10px] text-[#94A3B8]">{update.timestamp}</span>
-                </div>
-
-                <p className="text-[#183047] leading-relaxed">{update.content}</p>
-
-                {update.attachment && (
-                  <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-white border border-[#E5E7EB] text-[11px] font-semibold text-[#14334A] mt-1">
-                    <FileText size={12} className="text-[#70A1A8]" />
-                    <span>{update.attachment.name}</span>
-                    <span className="text-[10px] text-[#94A3B8]">({update.attachment.size})</span>
-                  </div>
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
       </div>
 
     </div>
